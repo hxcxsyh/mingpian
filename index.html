@@ -2529,8 +2529,6 @@ async function switchProject(pid) {
       const pdRes = await fetch(`/api/project/${encodeURIComponent(currentProjectId)}`).then(r => r.json());
       if (pdRes.ok && pdRes.data) { characters = pdRes.data.characters || []; relations = pdRes.data.relations || []; timelineEvents = pdRes.data.timelineEvents || []; }
     } catch (e) {}
-  } else if (getCloudToken()) {
-    await pullFromGitHubCloud(false);
   }
   openWindows = [];
   activeTabId = null;
