@@ -2927,7 +2927,7 @@ async function pushToGitHubCloud() {
     }
 
     const contentStr = JSON.stringify(collectAllProjectsPayload(), null, 2);
-    const body = { message: "Auto sync novel data", content: utf8ToBase64(contentStr) };
+    const body = { message: `Auto sync (${new Date().toLocaleString("zh-CN")})`, content: utf8ToBase64(contentStr) };
     if (cloudFileSha) body.sha = cloudFileSha;
 
     const putRes = await fetch(apiUrl, {
@@ -2939,6 +2939,13 @@ async function pushToGitHubCloud() {
       const resJson = await putRes.json();
       cloudFileSha = resJson.content ? resJson.content.sha : cloudFileSha;
       setCloudBtnText("☁️ 已同步");
+    } else if (putRes.status === 409 || putRes.status === 422) {
+      setCloudBtnText("⚠️ 云端有更新");
+      await showCustomDialog({
+        title: "检测到多设备同步冲突",
+        mode: "alert",
+        message: "云端已有另一台设备刚保存的新数据！为防止直接覆盖导致丢失，请先打开【☁️】点击“立即从云端拉取”合并查看。"
+      });
     } else {
       setCloudBtnText("☁️ 同步失败");
     }
