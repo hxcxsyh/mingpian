@@ -616,28 +616,6 @@
     </div>
   </div>
 
-  <!-- GitHub 私有云同步设置弹窗 -->
-  <div class="modal-mask" id="cloud-modal-mask" style="z-index: 75;">
-    <div class="modal" style="width: 420px;">
-      <h3>GitHub 私有云同步</h3>
-      <p style="font-size:12px;color:var(--text-secondary);line-height:1.6;margin-bottom:12px;">
-        数据将实时保存在你的私有仓库 <b>hxcxsyh/mingpian-data</b> 中（仅你可见）。令牌仅保存在当前设备本地，不会上传。
-      </p>
-      <div class="form-group">
-        <label>GitHub 个人令牌（需勾选 repo 权限）</label>
-        <input type="password" id="cloud-token-input" placeholder="ghp_xxxxxxxxxxxx 或 github_pat_..." />
-      </div>
-      <div id="cloud-status-detail" style="font-size:12px;color:var(--text-tertiary);margin-bottom:12px;"></div>
-      <div class="modal-actions" style="justify-content:space-between;">
-        <button class="btn btn-subtle" id="btn-cloud-pull">立即从云端拉取</button>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-subtle" id="btn-cloud-close">关闭</button>
-          <button class="btn btn-solid" id="btn-cloud-save">保存并同步</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <div class="canvas-bg"></div>
 
   <div class="topbar">
@@ -650,7 +628,6 @@
         <button class="mini-icon-btn" id="btn-del-project" title="删除当前作品">删书</button>
         <button class="mini-icon-btn" id="btn-export-json" title="导出当前作品备份">导出</button>
         <button class="mini-icon-btn" id="btn-import-json" title="导入作品备份">导入</button>
-        <button class="mini-icon-btn" id="btn-cloud-sync" title="GitHub 私有云实时同步">☁️ 未绑定</button>
         <button class="mini-icon-btn" id="btn-lock-now" title="立即锁定页面">🔒</button>
         <input type="file" id="import-file-input" accept=".json" style="display:none;" />
         <span id="brand-stats">14 角色 · 14 事件</span>
@@ -2888,150 +2865,9 @@ document.getElementById("btn-lock-now").addEventListener("click", () => {
   location.reload();
 });
 
-function setCloudBtnText(txt) {
-  const btn = document.getElementById("btn-cloud-sync");
-  if (btn) btn.textContent = txt;
-}
-
-function getCloudToken() {
-  try { return localStorage.getItem(CLOUD_TOKEN_KEY) || ""; } catch (e) { return ""; }
-}
-
-function collectAllProjectsPayload() {
-  saveData(false);
-  const allProjects = {};
-  projectsIndex.forEach(p => {
-    try {
-      const raw = localStorage.getItem(getProjectStorageKey(p.id));
-      if (raw) allProjects[p.id] = JSON.parse(raw);
-    } catch (e) {}
-  });
-  allProjects[currentProjectId] = { characters, relations, timelineEvents };
-  return { projectsIndex, currentProjectId, allProjects, updatedAt: new Date().toISOString() };
-}
-
-async function pushToGitHubCloud() {
-  const token = getCloudToken();
-  if (!token) return;
-  setCloudBtnText("☁️ 同步中...");
-  try {
-    const apiUrl = `https://api.github.com/repos/${CLOUD_REPO}/contents/${CLOUD_FILE}`;
-    const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
-
-    if (!cloudFileSha) {
-      const getRes = await fetch(apiUrl, { headers });
-      if (getRes.ok) {
-        const info = await getRes.json();
-        cloudFileSha = info.sha;
-      }
-    }
-
-    const contentStr = JSON.stringify(collectAllProjectsPayload(), null, 2);
-    const body = { message: `Auto sync (${new Date().toLocaleString("zh-CN")})`, content: utf8ToBase64(contentStr) };
-    if (cloudFileSha) body.sha = cloudFileSha;
-
-    const putRes = await fetch(apiUrl, {
-      method: "PUT",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    if (putRes.ok) {
-      const resJson = await putRes.json();
-      cloudFileSha = resJson.content ? resJson.content.sha : cloudFileSha;
-      setCloudBtnText("☁️ 已同步");
-    } else if (putRes.status === 409 || putRes.status === 422) {
-      setCloudBtnText("⚠️ 云端有更新");
-      await showCustomDialog({
-        title: "检测到多设备同步冲突",
-        mode: "alert",
-        message: "云端已有另一台设备刚保存的新数据！为防止直接覆盖导致丢失，请先打开【☁️】点击“立即从云端拉取”合并查看。"
-      });
-    } else {
-      setCloudBtnText("☁️ 同步失败");
-    }
-  } catch (e) {
-    setCloudBtnText("☁️ 离线/失败");
-  }
-}
-
-async function pullFromGitHubCloud(showNotice = false) {
-  const token = getCloudToken();
-  if (!token) return false;
-  setCloudBtnText("☁️ 拉取中...");
-  try {
-    const apiUrl = `https://api.github.com/repos/${CLOUD_REPO}/contents/${CLOUD_FILE}?t=${Date.now()}`;
-    const res = await fetch(apiUrl, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
-    });
-    if (res.status === 404) {
-      setCloudBtnText("☁️ 已绑定(空)");
-      if (showNotice) await showCustomDialog({ title: "云端暂无数据", mode: "alert", message: "私有仓库尚未保存过数据，点击“保存并同步”即可上传当前内容。" });
-      return false;
-    }
-    if (!res.ok) {
-      setCloudBtnText("☁️ 令牌无效");
-      return false;
-    }
-    const fileInfo = await res.json();
-    cloudFileSha = fileInfo.sha;
-    const parsed = JSON.parse(base64ToUtf8(fileInfo.content));
-    if (Array.isArray(parsed.projectsIndex) && parsed.allProjects) {
-      projectsIndex = parsed.projectsIndex;
-      currentProjectId = parsed.currentProjectId || projectsIndex[0].id;
-      saveProjectsIndex(false);
-      Object.keys(parsed.allProjects).forEach(pid => {
-        try { localStorage.setItem(getProjectStorageKey(pid), JSON.stringify(parsed.allProjects[pid])); } catch (e) {}
-      });
-      renderProjectSelect();
-      loadData();
-      openWindows = []; activeTabId = null; tlFilterCharId = "all";
-      sortEvents();
-      currentDate = timelineEvents.length ? timelineEvents[timelineEvents.length - 1].date : "2024-01-01";
-      syncAll(false);
-    }
-    setCloudBtnText("☁️ 已同步");
-    return true;
-  } catch (e) {
-    setCloudBtnText("☁️ 离线/失败");
-    return false;
-  }
-}
-
-function scheduleCloudSync() {
-  if (!getCloudToken()) return;
-  clearTimeout(cloudSyncTimer);
-  setCloudBtnText("☁️ 待同步...");
-  cloudSyncTimer = setTimeout(() => { pushToGitHubCloud(); }, 1500);
-}
-
-const cloudModal = document.getElementById("cloud-modal-mask");
-document.getElementById("btn-cloud-sync").addEventListener("click", () => {
-  document.getElementById("cloud-token-input").value = getCloudToken();
-  document.getElementById("cloud-status-detail").textContent = getCloudToken() ? "当前设备已绑定令牌，每次修改后 1.5 秒自动上传。" : "尚未绑定令牌。";
-  cloudModal.classList.add("show");
-});
-document.getElementById("btn-cloud-close").addEventListener("click", () => cloudModal.classList.remove("show"));
-document.getElementById("btn-cloud-save").addEventListener("click", async () => {
-  const tk = document.getElementById("cloud-token-input").value.trim();
-  try {
-    if (tk) localStorage.setItem(CLOUD_TOKEN_KEY, tk);
-    else localStorage.removeItem(CLOUD_TOKEN_KEY);
-  } catch (e) {}
-  cloudModal.classList.remove("show");
-  if (tk) await pushToGitHubCloud();
-  else setCloudBtnText("☁️ 未绑定");
-});
-document.getElementById("btn-cloud-pull").addEventListener("click", async () => {
-  const tk = document.getElementById("cloud-token-input").value.trim();
-  if (tk) { try { localStorage.setItem(CLOUD_TOKEN_KEY, tk); } catch (e) {} }
-  cloudModal.classList.remove("show");
-  await pullFromGitHubCloud(true);
-});
-
 // ================= 启动 =================
 async function bootstrapApp() {
   await ensureAuthUnlocked();
-  if (getCloudToken()) setCloudBtnText("☁️ 已绑定");
   if (window.desktopAPI) {
     // 若为独立时间线窗口，隐藏画布专属按钮
     if (windowRoleView === "timeline") {
@@ -3107,8 +2943,6 @@ async function bootstrapApp() {
         timelineEvents = pdRes.data.timelineEvents || [];
       }
     } catch (e) {}
-  } else if (getCloudToken()) {
-    await pullFromGitHubCloud(false);
   }
 
   sortEvents();
