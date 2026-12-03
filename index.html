@@ -2905,8 +2905,6 @@ function collectAllProjectsPayload() {
       const raw = localStorage.getItem(getProjectStorageKey(p.id));
       if (raw) allProjects[p.id] = JSON.parse(raw);
     } catch (e) {}
-  } else if (getCloudToken()) {
-    await pullFromGitHubCloud(false);
   });
   allProjects[currentProjectId] = { characters, relations, timelineEvents };
   return { projectsIndex, currentProjectId, allProjects, updatedAt: new Date().toISOString() };
