@@ -1,0 +1,2834 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="人物时间线" />
+<link rel="manifest" href="./manifest.json" />
+<title>人物与事件工作台</title>
+<style>
+  :root {
+    --bg-canvas: #f1f5f9;
+    --bg-surface: rgba(255, 255, 255, 0.96);
+    --bg-card: #ffffff;
+    --border-hairline: rgba(15, 23, 42, 0.13);
+    --border-strong: rgba(15, 23, 42, 0.24);
+    --text-primary: #09090b;
+    --text-secondary: #334155;
+    --text-tertiary: #475569;
+    --accent-blue: #2563eb;
+    --accent-violet: #7c3aed;
+    --accent-amber: #d97706;
+    --accent-rose: #e11d48;
+    --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 10px 30px -6px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.05);
+    --shadow-lg: 0 24px 60px -12px rgba(15, 23, 42, 0.18), 0 4px 16px rgba(15, 23, 42, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 建筑图纸感浅灰白点阵画布 */
+  .canvas-bg {
+    position: fixed; inset: 0; z-index: 0;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(rgba(15, 23, 42, 0.11) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  /* 顶部极简瘦身悬浮工具栏（支持窗口缩放自适应折行） */
+  .topbar {
+    position: fixed; top: 10px; left: 14px; right: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 6px;
+    pointer-events: none; z-index: 40;
+  }
+
+  .brand {
+    pointer-events: auto; display: flex; align-items: center; gap: 6px;
+    background: var(--bg-surface); backdrop-filter: blur(18px);
+    border: 1px solid var(--border-hairline); padding: 4px 10px; border-radius: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+  .brand-mark {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #18181b; flex-shrink: 0;
+  }
+  .project-select {
+    border: none; background: transparent; font-size: 12px; font-weight: 600;
+    color: var(--text-primary); outline: none; cursor: pointer; font-family: inherit;
+    max-width: 120px;
+  }
+  .mini-icon-btn {
+    background: #f4f4f5; border: 1px solid transparent; color: var(--text-secondary);
+    padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.14s ease; white-space: nowrap;
+  }
+  .mini-icon-btn:hover { background: #e4e4e7; color: var(--text-primary); }
+
+  .search-wrap { position: relative; }
+  .search-input {
+    width: 115px; background: #f4f4f5; border: 1px solid transparent;
+    border-radius: 7px; padding: 4px 8px; font-size: 11.5px; color: var(--text-primary);
+    outline: none; transition: all 0.16s ease; font-family: inherit;
+  }
+  .search-input:focus { width: 165px; background: #ffffff; border-color: var(--border-strong); }
+  .search-results {
+    position: absolute; top: calc(100% + 6px); left: 0; width: 220px;
+    background: #ffffff; border: 1px solid var(--border-hairline); border-radius: 10px;
+    box-shadow: var(--shadow-lg); z-index: 55; max-height: 240px; overflow-y: auto; display: none;
+  }
+  .search-results.show { display: block; }
+  .search-item {
+    padding: 7px 10px; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #f4f4f5;
+  }
+  .search-item:hover { background: #f4f4f5; }
+  .search-tag { font-size: 10.5px; color: var(--text-tertiary); }
+
+  .brand span {
+    font-size: 11px; color: var(--text-tertiary);
+    padding-left: 7px; border-left: 1px solid var(--border-hairline);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+
+  /* 顶部同级页面切换器：人物卡 | 时间线 */
+  .nav-switcher {
+    pointer-events: auto; display: inline-flex; align-items: center; gap: 2px;
+    background: var(--bg-surface); backdrop-filter: blur(18px);
+    border: 1px solid var(--border-hairline); padding: 3px; border-radius: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+  .nav-tab {
+    padding: 4px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+    color: var(--text-secondary); background: transparent; border: none;
+    cursor: pointer; transition: all 0.16s ease; white-space: nowrap;
+  }
+  .nav-tab:hover { color: var(--text-primary); background: rgba(15, 23, 42, 0.04); }
+  .nav-tab.active {
+    background: #18181b; color: #ffffff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  }
+
+  /* ================= 同级主页面：时间线 ================= */
+  #main-timeline-page {
+    position: fixed; inset: 0; z-index: 20;
+    background: var(--bg-canvas);
+    background-image: radial-gradient(rgba(15, 23, 42, 0.09) 1px, transparent 1px);
+    background-size: 24px 24px;
+    overflow-y: auto; padding: 62px 20px 50px;
+    display: none;
+  }
+  #main-timeline-page.active { display: block; }
+  .tl-page-inner { max-width: 920px; margin: 0 auto; width: 100%; }
+
+  .tl-filter-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    background: var(--bg-card); border: 1px solid var(--border-hairline);
+    border-radius: 14px; padding: 12px 16px; margin-bottom: 24px;
+    box-shadow: var(--shadow-sm);
+  }
+  .tl-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .filter-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    background: #f4f4f5; color: var(--text-secondary); border: 1px solid transparent;
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .filter-chip:hover { background: #e4e4e7; color: var(--text-primary); }
+  .filter-chip.active { background: #18181b; color: #ffffff; }
+
+  .main-plot-track {
+    position: relative; padding-left: 32px;
+    border-left: 2px solid rgba(15, 23, 42, 0.12);
+    display: flex; flex-direction: column; gap: 20px;
+  }
+  .plot-card {
+    position: relative; background: var(--bg-card);
+    border: 1px solid var(--border-hairline); border-radius: 14px;
+    padding: 18px 20px; box-shadow: var(--shadow-sm);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .plot-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); }
+  .plot-card::before {
+    content: ""; position: absolute; left: -39px; top: 22px;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #ffffff; border: 3px solid #18181b;
+    box-shadow: 0 0 0 4px var(--bg-canvas);
+  }
+  .plot-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;
+  }
+  .plot-date {
+    font-size: 12px; font-weight: 700; color: var(--accent-amber);
+    font-variant-numeric: tabular-nums; background: #fffbeb;
+    padding: 3px 9px; border-radius: 6px; border: 1px solid #fde68a;
+  }
+  .plot-title { font-size: 16px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px; }
+  .plot-summary { font-size: 13.5px; line-height: 1.75; color: #27272a; margin-bottom: 14px; }
+
+  .plot-sync-box {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    padding-top: 12px; border-top: 1px solid var(--border-hairline);
+  }
+  @media (max-width: 720px) { .plot-sync-box { grid-template-columns: 1fr; } }
+  .plot-sync-col-title {
+    font-size: 11px; font-weight: 600; color: var(--text-tertiary); margin-bottom: 6px;
+  }
+  .plot-rel-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+  .plot-rel-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 6px; font-size: 11.5px;
+    background: #fafafa; border: 1px solid var(--border-hairline); color: var(--text-secondary);
+  }
+
+  .toolbar-group {
+    pointer-events: auto; display: flex; align-items: center; gap: 3px; flex-wrap: wrap;
+    background: var(--bg-surface); backdrop-filter: blur(18px);
+    border: 1px solid var(--border-hairline); padding: 4px; border-radius: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .toolbar-divider {
+    width: 1px; height: 15px; background: var(--border-hairline); margin: 0 2px;
+  }
+
+  .btn {
+    background: transparent; border: 1px solid transparent; color: var(--text-secondary);
+    padding: 4px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.16s ease;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: rgba(15, 23, 42, 0.05); color: var(--text-primary); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-solid {
+    background: #18181b; color: #ffffff; border-color: #18181b;
+  }
+  .btn-solid:hover:not(:disabled) { background: #27272a; color: #ffffff; }
+  .btn-subtle {
+    background: #ffffff; border-color: var(--border-hairline); color: var(--text-primary);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .btn-subtle:hover:not(:disabled) { border-color: var(--border-strong); background: #fafafa; }
+  .btn-danger:hover:not(:disabled) { background: #fff1f2; color: var(--accent-rose); }
+
+  /* 神经网络主画布 */
+  #stage { position: fixed; top: 0; left: 0; bottom: 0; right: 0; z-index: 1; cursor: grab; }
+  #stage:active { cursor: grabbing; }
+  #viewport { position: absolute; inset: 0; transform-origin: 0 0; }
+  #edges-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+
+  .edge-line { fill: none; transition: opacity 0.22s ease, stroke-width 0.22s ease; }
+  .edge-label-bg { fill: #ffffff; stroke-width: 1; rx: 6; ry: 6; transition: opacity 0.18s ease; }
+  .edge-label-text { font-size: 11px; font-weight: 600; text-anchor: middle; dominant-baseline: central; transition: opacity 0.18s ease; }
+
+  /* 高级极简名片节点（整数定位防模糊，深色高对比文字） */
+  .node-card {
+    position: absolute; width: 168px; padding: 10px 12px; border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer; transform-origin: center center;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.22s ease, filter 0.22s ease;
+  }
+  .node-card.is-focus {
+    z-index: 20 !important;
+    border-color: var(--node-color, #18181b);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-color, #2563eb) 18%, transparent), var(--shadow-md);
+  }
+  .node-card.is-neighbor {
+    z-index: 15 !important;
+    border-color: color-mix(in srgb, var(--node-color, #2563eb) 50%, #ffffff);
+    box-shadow: var(--shadow-md);
+  }
+  .node-card.is-dimmed { opacity: 0.28; filter: saturate(0.35); }
+  .node-card.is-unborn { opacity: 0.22; filter: grayscale(1); border-style: dashed; }
+
+  .node-header { display: flex; align-items: center; gap: 10px; }
+  .node-avatar {
+    width: 34px; height: 34px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 14px; color: #ffffff; flex-shrink: 0;
+  }
+  .node-title-wrap { min-width: 0; }
+  .node-name { font-size: 13.5px; font-weight: 700; color: #09090b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node-role { font-size: 11.5px; font-weight: 500; color: #334155; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node-pinned-badge {
+    position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: 50%;
+    background: #18181b; border: 2px solid #ffffff; display: none;
+  }
+  .node-card.is-selected .node-pinned-badge { display: block; }
+
+  /* ================= 现代浏览器式标签页 & 独立浮动窗口 ================= */
+  #windows-layer { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+  .float-win {
+    position: absolute; width: 400px; height: 500px; min-width: 310px; min-height: 240px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-hairline); border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+    display: flex; flex-direction: column; pointer-events: auto; overflow: hidden;
+    animation: winPop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .float-win.is-active-win {
+    border-color: var(--border-strong);
+  }
+  .win-resizer {
+    position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; z-index: 10;
+    background: linear-gradient(135deg, transparent 52%, rgba(113, 113, 122, 0.3) 52%, rgba(113, 113, 122, 0.3) 64%, transparent 64%, transparent 76%, rgba(113, 113, 122, 0.3) 76%);
+  }
+  .win-resizer:hover {
+    background: linear-gradient(135deg, transparent 52%, #18181b 52%, #18181b 64%, transparent 64%, transparent 76%, #18181b 76%);
+  }
+  @keyframes winPop { from { opacity: 0; transform: scale(0.97) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+
+  /* 现代胶囊标签栏 */
+  .tab-strip {
+    display: flex; align-items: center; gap: 4px;
+    padding: 8px 10px; background: #f4f4f5;
+    border-bottom: 1px solid var(--border-hairline);
+    overflow-x: auto; scrollbar-width: none; cursor: move;
+  }
+  .tab-strip::-webkit-scrollbar { display: none; }
+  .tab-item {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 9px; border-radius: 7px;
+    font-size: 12px; font-weight: 500; color: var(--text-secondary);
+    background: transparent; cursor: pointer; white-space: nowrap; max-width: 136px;
+    transition: all 0.14s ease;
+  }
+  .tab-item:hover { background: rgba(255, 255, 255, 0.6); color: var(--text-primary); }
+  .tab-item.active {
+    background: #ffffff; color: var(--text-primary); font-weight: 600;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+  .tab-label { overflow: hidden; text-overflow: ellipsis; }
+  .tab-close {
+    width: 15px; height: 15px; border-radius: 4px; display: inline-flex;
+    align-items: center; justify-content: center; font-size: 12px; color: var(--text-tertiary);
+  }
+  .tab-close:hover { background: #fee2e2; color: var(--accent-rose); }
+
+  .win-titlebar {
+    padding: 12px 16px; background: #ffffff;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex; align-items: center; justify-content: space-between; cursor: move; gap: 10px;
+  }
+  .win-title-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .win-avatar {
+    width: 34px; height: 34px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; flex-shrink: 0;
+  }
+  .win-title-text { font-size: 14.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .win-sub-text { font-size: 11.5px; color: var(--text-tertiary); margin-top: 1px; }
+  .win-controls { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .win-btn {
+    background: #f4f4f5; border: 1px solid transparent; color: var(--text-secondary);
+    height: 26px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 500;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 3px; transition: all 0.14s ease;
+  }
+  .win-btn:hover { background: #e4e4e7; color: var(--text-primary); }
+  .win-btn.is-on { background: #eff6ff; color: var(--accent-blue); border-color: #bfdbfe; }
+  .win-btn.close:hover { background: #ffe4e6; color: var(--accent-rose); }
+
+  .win-body { padding: 16px 18px; overflow-y: auto; user-select: text; background: #ffffff; flex: 1; }
+  .win-body::-webkit-scrollbar { width: 5px; }
+  .win-body::-webkit-scrollbar-thumb { background: rgba(161, 161, 170, 0.35); border-radius: 4px; }
+
+  .sec-head {
+    font-size: 11px; font-weight: 600; color: var(--text-tertiary);
+    letter-spacing: 0.04em;
+    margin: 16px 0 8px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .sec-head:first-child { margin-top: 0; }
+  .edit-link { font-size: 11.5px; color: var(--accent-blue); cursor: pointer; font-weight: 500; }
+  .edit-link:hover { text-decoration: underline; }
+
+  .exp-view {
+    font-size: 13.5px; line-height: 1.8; color: #27272a;
+    background: #fafafa; border: 1px solid var(--border-hairline);
+    padding: 13px 15px; border-radius: 10px; white-space: pre-wrap;
+  }
+
+  /* 纯净可点击彩色文字（无 @、无符号） */
+  .at-event-link {
+    color: var(--accent-blue); font-weight: 600; cursor: pointer;
+    text-decoration: underline; text-decoration-color: rgba(37, 99, 235, 0.35);
+    text-underline-offset: 3px; transition: all 0.15s ease;
+  }
+  .at-event-link:hover { color: #1d4ed8; text-decoration-color: #1d4ed8; }
+
+  .at-char-link {
+    color: var(--accent-violet); font-weight: 600; cursor: pointer;
+    text-decoration: underline; text-decoration-color: rgba(124, 58, 237, 0.35);
+    text-underline-offset: 3px; transition: all 0.15s ease;
+  }
+  .at-char-link:hover { color: #5b21b6; text-decoration-color: #5b21b6; }
+
+  .editor-wrap { position: relative; }
+  .rich-textarea {
+    width: 100%; min-height: 115px; background: #ffffff;
+    border: 1.5px solid #18181b; border-radius: 10px; padding: 11px 12px;
+    color: var(--text-primary); font-size: 13px; line-height: 1.65; resize: vertical; outline: none; font-family: inherit;
+  }
+  .at-suggest-box {
+    position: absolute; left: 0; right: 0; top: calc(100% + 4px);
+    background: #ffffff; border: 1px solid var(--border-strong); border-radius: 10px;
+    box-shadow: var(--shadow-md); z-index: 30; max-height: 160px; overflow-y: auto; display: none;
+  }
+  .at-suggest-box.show { display: block; }
+  .at-suggest-item {
+    padding: 8px 12px; font-size: 12.5px; color: var(--text-primary); cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid #f4f4f5;
+  }
+  .at-suggest-item:hover { background: #f4f4f5; }
+  .at-suggest-sub { font-size: 11px; color: var(--text-tertiary); }
+
+  .rel-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rel-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 8px;
+    background: #fafafa; border: 1px solid var(--border-hairline);
+    font-size: 12px; color: var(--text-primary); cursor: pointer; transition: all 0.15s ease;
+  }
+  .rel-chip:hover { border-color: var(--border-strong); background: #f4f4f5; }
+  .rel-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .rel-type { color: var(--text-secondary); font-size: 11.5px; }
+
+  .inline-add-rel {
+    margin-top: 10px; padding: 8px; border-radius: 9px;
+    background: #fafafa; border: 1px dashed var(--border-strong);
+    display: grid; grid-template-columns: 88px 1fr 26px auto; gap: 6px; align-items: center;
+  }
+  .inline-add-rel select, .inline-add-rel input[type="text"] {
+    background: #ffffff; border: 1px solid var(--border-hairline);
+    border-radius: 6px; color: var(--text-primary); font-size: 12px; padding: 5px 7px; outline: none; min-width: 0;
+  }
+  .color-picker-mini {
+    width: 26px; height: 26px; padding: 0; border: 1px solid var(--border-hairline);
+    border-radius: 6px; background: #fff; cursor: pointer;
+  }
+  .inline-add-rel button {
+    background: #18181b; border: 1px solid #18181b;
+    color: #fff; border-radius: 6px; padding: 5px 10px; font-size: 11.5px; font-weight: 500; cursor: pointer;
+  }
+  .inline-add-rel button:hover { background: #27272a; }
+
+  .open-tl-btn {
+    margin-top: 16px; width: 100%; padding: 9px; border-radius: 9px;
+    background: #f4f4f5; border: 1px solid var(--border-hairline);
+    color: var(--text-primary); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.16s ease;
+  }
+  .open-tl-btn:hover { background: #e4e4e7; }
+
+  /* 独立事件窗口 */
+  .event-list { display: flex; flex-direction: column; gap: 8px; }
+  .event-item {
+    padding: 11px 13px; border-radius: 10px;
+    background: #fafafa; border: 1px solid var(--border-hairline);
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .event-item:hover { background: #f4f4f5; border-color: var(--border-strong); }
+  .event-item.active { background: #fffbeb; border-color: #f59e0b; }
+  .event-time { font-size: 11px; color: var(--accent-amber); font-weight: 600; display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+  .event-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; }
+  .event-desc { font-size: 12.5px; color: var(--text-secondary); line-height: 1.6; }
+  .ev-edit-btn { font-size: 11px; color: var(--text-secondary); padding: 2px 7px; border-radius: 5px; background: #ffffff; border: 1px solid var(--border-hairline); }
+  .ev-edit-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+  .involved-chars { margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(217, 119, 6, 0.25); }
+  .involved-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mini-char-card {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 9px; border-radius: 7px;
+    background: #ffffff; border: 1px solid var(--border-hairline);
+    font-size: 11.5px; color: var(--text-primary); cursor: pointer;
+  }
+  .mini-char-card:hover { border-color: var(--border-strong); background: #f4f4f5; }
+
+  /* 底部居中紧凑悬浮时间轴胶囊 */
+  .timeline-bar {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 40;
+    width: min(760px, calc(100vw - 40px));
+    background: var(--bg-surface); backdrop-filter: blur(20px);
+    border: 1px solid var(--border-hairline); border-radius: 14px;
+    padding: 10px 18px; display: flex; align-items: center; gap: 18px;
+    box-shadow: var(--shadow-md);
+  }
+  .tl-info { min-width: 185px; }
+  .tl-date { font-size: 13.5px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  .tl-sub { font-size: 11px; color: var(--text-tertiary); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 195px; }
+  .tl-slider-wrap { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  input[type="range"] { width: 100%; accent-color: #18181b; cursor: pointer; }
+  .tl-ticks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+
+  /* 弹窗 */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.28); backdrop-filter: blur(4px);
+    z-index: 60; display: none; align-items: center; justify-content: center;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    width: 480px; max-height: 88vh; overflow-y: auto;
+    background: #ffffff; border: 1px solid var(--border-hairline);
+    border-radius: 16px; padding: 22px; box-shadow: var(--shadow-lg);
+  }
+  .modal h3 { font-size: 15.5px; font-weight: 700; color: var(--text-primary); margin-bottom: 14px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .form-group { margin-bottom: 12px; position: relative; }
+  .form-group label { display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-bottom: 5px; }
+  .form-group input, .form-group select, .form-group textarea {
+    width: 100%; background: #fafafa; border: 1px solid var(--border-hairline);
+    border-radius: 8px; padding: 8px 10px; color: var(--text-primary); font-size: 13px; outline: none; font-family: inherit;
+  }
+  .form-group input:focus, .form-group textarea:focus { border-color: #18181b; background: #ffffff; }
+
+  .auto-linked-hint { font-size: 11.5px; color: var(--accent-violet); margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .auto-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: #f5f3ff; border: 1px solid #ddd6fe; color: #5b21b6;
+    padding: 2px 6px 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+  }
+
+  /* 影响程度徽章（高红 / 中蓝 / 低白） */
+  .impact-badge {
+    font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; line-height: 1.3;
+  }
+  .impact-badge.high { background: #ef4444; color: #ffffff; border: 1px solid #dc2626; }
+  .impact-badge.mid  { background: #2563eb; color: #ffffff; border: 1px solid #1d4ed8; }
+  .impact-badge.low  { background: #ffffff; color: #52525b; border: 1px solid #cbd5e1; }
+
+  .impact-select {
+    width: auto !important; padding: 2px 5px !important; font-size: 11px !important;
+    border-radius: 5px !important; font-weight: 600; cursor: pointer;
+    background: #ffffff !important; border: 1px solid var(--border-strong) !important;
+  }
+
+  .intersect-mode-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-hairline);
+  }
+  .intersect-list {
+    max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  }
+
+  .multi-rel-box {
+    max-height: 150px; overflow-y: auto; border: 1px solid var(--border-hairline);
+    border-radius: 10px; padding: 8px; background: #fafafa;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .multi-rel-row {
+    display: grid; grid-template-columns: auto 105px 1fr 34px; align-items: center; gap: 8px;
+    padding: 5px 8px; border-radius: 7px; background: #ffffff; border: 1px solid rgba(15, 23, 42, 0.05); font-size: 12px;
+  }
+  .multi-rel-row input[type="text"] {
+    padding: 4px 7px; font-size: 12px; background: #fafafa;
+    border: 1px solid var(--border-hairline); border-radius: 6px; color: var(--text-primary);
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+  /* iPhone / 窄屏移动端自适应（底部抽屉卡片 + 防橡皮筋回弹） */
+  @media (max-width: 768px) {
+    html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+    #stage { touch-action: none; }
+    .float-win {
+      left: 8px !important; right: 8px !important;
+      top: auto !important; bottom: 72px !important;
+      width: calc(100vw - 16px) !important; height: 52vh !important;
+      border-radius: 16px !important;
+    }
+    .win-resizer { display: none; }
+    .timeline-bar { bottom: 10px; padding: 7px 12px; gap: 10px; }
+    .tl-info { min-width: 115px; }
+    .tl-sub { max-width: 115px; }
+    .modal { width: calc(100vw - 24px) !important; padding: 16px; }
+  }
+</style>
+</head>
+<body>
+  <div class="canvas-bg"></div>
+
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:10px;pointer-events:none;">
+      <div class="brand">
+        <div class="brand-mark"></div>
+        <select id="project-select" class="project-select" title="切换小说作品"></select>
+        <button class="mini-icon-btn" id="btn-new-project" title="新建空白小说">+ 新书</button>
+        <button class="mini-icon-btn" id="btn-rename-project" title="重命名当前作品">改名</button>
+        <button class="mini-icon-btn" id="btn-del-project" title="删除当前作品">删书</button>
+        <button class="mini-icon-btn" id="btn-export-json" title="导出当前作品备份">导出</button>
+        <button class="mini-icon-btn" id="btn-import-json" title="导入作品备份">导入</button>
+        <input type="file" id="import-file-input" accept=".json" style="display:none;" />
+        <span id="brand-stats">14 角色 · 14 事件</span>
+      </div>
+      <div class="nav-switcher">
+        <button class="nav-tab active" id="nav-cards" onclick="switchMainPage('cards')">人物卡</button>
+        <button class="nav-tab" id="nav-timeline" onclick="switchMainPage('timeline')">时间线</button>
+      </div>
+    </div>
+
+    <div class="toolbar-group">
+      <div class="search-wrap">
+        <input type="text" id="global-search" class="search-input" placeholder="搜索角色 / 事件..." />
+        <div class="search-results" id="search-results"></div>
+      </div>
+      <div class="toolbar-divider"></div>
+      <button class="btn" id="btn-undo" title="撤回 (Ctrl+Z)" disabled>↶ 撤回</button>
+      <button class="btn" id="btn-redo" title="前进 (Ctrl+Y)" disabled>↷ 前进</button>
+      <div class="toolbar-divider"></div>
+      <button class="btn" id="btn-tile-wins" style="display:none;">平铺</button>
+      <button class="btn" id="btn-toggle-all-links" style="display:none;">隐线</button>
+      <button class="btn btn-danger" id="btn-close-all" style="display:none;">关闭全部</button>
+      <button class="btn btn-subtle" id="btn-intersect-events" title="查看选中人物之间的关联事件">关联</button>
+      <button class="btn btn-subtle" id="btn-all-events">全部事件</button>
+      <button class="btn btn-subtle" id="btn-add-event">+ 新建事件</button>
+      <button class="btn btn-solid" id="btn-add-char">+ 新建角色</button>
+      <div class="toolbar-divider"></div>
+      <button class="btn" id="btn-auto-layout" title="按关系自动整理节点位置">整理</button>
+      <button class="btn" id="btn-reset-view" title="重置画布视角">归位</button>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div id="viewport">
+      <svg id="edges-svg"></svg>
+      <div id="nodes-layer"></div>
+    </div>
+  </div>
+
+  <div id="windows-layer"></div>
+
+  <!-- 同级主页面：时间线（主线剧情） -->
+  <main id="main-timeline-page">
+    <div class="tl-page-inner">
+      <div class="tl-filter-bar">
+        <div class="tl-filter-chips" id="tl-filter-chips"></div>
+        <button class="btn btn-solid" onclick="document.getElementById('btn-add-event').click()">+ 添加主线剧情</button>
+      </div>
+      <div class="main-plot-track" id="main-plot-track"></div>
+    </div>
+  </main>
+
+  <div class="timeline-bar">
+    <div class="tl-info">
+      <div class="tl-date" id="tl-date-text">2026年11月28日</div>
+      <div class="tl-sub" id="tl-event-text">事件：黎明之前</div>
+    </div>
+    <div class="tl-slider-wrap">
+      <input type="range" id="tl-slider" min="0" max="13" value="13" step="1" />
+      <div class="tl-ticks" id="tl-ticks"></div>
+    </div>
+  </div>
+
+  <!-- 新建 / 编辑角色弹窗 -->
+  <div class="modal-mask" id="char-modal-mask">
+    <div class="modal">
+      <h3 id="char-modal-title">新建角色</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>角色姓名</label>
+          <input type="text" id="new-name" placeholder="输入姓名" />
+        </div>
+        <div class="form-group">
+          <label>身份 / 称号</label>
+          <input type="text" id="new-role" placeholder="输入身份" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>登场日期</label>
+          <input type="date" id="new-appear-date" value="2023-09-01" />
+        </div>
+        <div class="form-group">
+          <label>代表色</label>
+          <input type="color" id="new-color" value="#2563eb" style="height:37px;padding:3px;" />
+        </div>
+      </div>
+      <div class="form-group" id="new-exp-group">
+        <label>人生经历（输入 @ 可关联事件）</label>
+        <textarea id="new-exp" rows="3" placeholder="写下人物经历..."></textarea>
+        <div class="at-suggest-box" id="new-char-at-box"></div>
+      </div>
+      <div class="form-group" id="new-rel-group">
+        <label>关联人物</label>
+        <div class="multi-rel-box" id="multi-rel-box"></div>
+      </div>
+      <div class="modal-actions" style="justify-content:space-between;">
+        <button class="btn btn-danger" id="btn-del-char" style="display:none;">删除角色</button>
+        <div style="display:flex;gap:8px;margin-left:auto;">
+          <button class="btn btn-subtle" id="btn-cancel-char">取消</button>
+          <button class="btn btn-solid" id="btn-save-char">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建 / 编辑事件弹窗 -->
+  <div class="modal-mask" id="event-modal-mask">
+    <div class="modal">
+      <h3 id="ev-modal-title">新建事件</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>事件名称</label>
+          <input type="text" id="ev-title" placeholder="输入事件名称" />
+        </div>
+        <div class="form-group">
+          <label>发生日期</label>
+          <input type="date" id="ev-date" value="2024-03-15" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>事件内容（输入 @ 可关联人物）</label>
+        <textarea id="ev-summary" rows="3" placeholder="描述事件内容..."></textarea>
+        <div class="at-suggest-box" id="new-ev-at-box"></div>
+      </div>
+      <div class="form-group">
+        <label>涉及人物</label>
+        <div class="auto-linked-hint" id="ev-auto-linked-hint"></div>
+        <div class="multi-rel-box" id="ev-chars-box" style="max-height:140px;"></div>
+      </div>
+      <div class="modal-actions" style="justify-content:space-between;">
+        <button class="btn btn-danger" id="btn-del-event" style="display:none;">删除事件</button>
+        <div style="display:flex;gap:8px;margin-left:auto;">
+          <button class="btn btn-subtle" id="btn-cancel-event">取消</button>
+          <button class="btn btn-solid" id="btn-save-event">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 角色关联事件分析弹窗 -->
+  <div class="modal-mask" id="intersect-modal-mask">
+    <div class="modal" style="width: 540px;">
+      <h3>人物关联事件</h3>
+      <div class="form-group">
+        <label>选择要查看关联的人物（默认带入已打开的名片）</label>
+        <div class="tl-filter-chips" id="intersect-char-chips"></div>
+      </div>
+      <div class="intersect-mode-bar">
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-subtle" id="btn-mode-all" onclick="setIntersectMode('all')">共同参与（全员在场）</button>
+          <button class="btn btn-subtle" id="btn-mode-any" onclick="setIntersectMode('any')">任意两人同场</button>
+        </div>
+        <span id="intersect-count" style="font-size:12px;color:var(--text-tertiary);"></span>
+      </div>
+      <div class="intersect-list" id="intersect-list"></div>
+      <div class="modal-actions">
+        <button class="btn btn-solid" id="btn-close-intersect">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用输入/确认弹窗（替代浏览器原生 prompt/confirm，兼容桌面软件） -->
+  <div class="modal-mask" id="dialog-modal-mask" style="z-index: 80;">
+    <div class="modal" style="width: 360px;">
+      <h3 id="dialog-title">提示</h3>
+      <div class="form-group" id="dialog-input-group" style="display:none;">
+        <input type="text" id="dialog-input" placeholder="请输入..." />
+      </div>
+      <p id="dialog-msg" style="font-size:13px;color:var(--text-secondary);line-height:1.6;margin-bottom:14px;display:none;"></p>
+      <div class="modal-actions">
+        <button class="btn btn-subtle" id="dialog-cancel">取消</button>
+        <button class="btn btn-solid" id="dialog-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ================= 1. 数据与持久化 =================
+const STORAGE_KEY = "xingzhi_novel_workspace_v4";
+const REL_COLORS = { ally: "#059669", enemy: "#e11d48", mentor: "#0284c7", secret: "#d97706", family: "#7c3aed" };
+
+function formatCNDate(dateStr) {
+  const [y, m, d] = dateStr.split("-");
+  return `${y}年${m}月${d}日`;
+}
+
+function getImpactLevel(ev, charId) {
+  return (ev.impacts && ev.impacts[charId]) ? ev.impacts[charId] : "mid";
+}
+
+function renderImpactBadge(level) {
+  const map = { high: "高", mid: "中", low: "低" };
+  return `<span class="impact-badge ${level}" title="影响程度：${map[level] || '中'}">${map[level] || "中"}</span>`;
+}
+
+const DEFAULT_CHARACTERS = [
+  { id: "lin",  name: "林烬",   role: "落魄质子 / 主角",   color: "#0284c7", appearDate: "2016-01-15", x: 470, y: 340,
+    exp: "前朝王室唯一幸存的血脉。在 @旧都血夜 中失去至亲后隐姓埋名，历经 @荒原获救 幸存下来。成年后化名考入学院，在 @星辉学院大比 一战成名，并历经 @北境断崖伏击 与各方势力周旋，最终于 @黎明之前 手刃仇敌。" },
+  { id: "shen", name: "沈清秋", role: "学院首席剑修",     color: "#7c3aed", appearDate: "2016-01-15", x: 260, y: 230,
+    exp: "前朝影卫统领之女。@旧都血夜 当晚父亲为护送林烬而战死，她也因此与萧厉结下血仇。表面在星辉学院担任高冷首席，实则从 @荒原获救 起便一直在暗中照看林烬，直到 @北境断崖伏击 才彻底亮明剑锋。" },
+  { id: "mo",   name: "墨先生", role: "禁书库管理员",     color: "#d97706", appearDate: "2016-01-15", x: 260, y: 460,
+    exp: "前朝国师，深谙星辰禁术。@旧都血夜 时以折寿为代价抹去林烬身上的王室气息。此后常年蛰伏学院禁书库，在 @南疆寻亲 中写信力保林烬，与叶无咎暗中博弈了整整十年。" },
+  { id: "ye",   name: "叶无咎", role: "帝国摄政王",       color: "#e11d48", appearDate: "2016-01-15", x: 700, y: 450,
+    exp: "野心勃勃的权谋家。通过 @旧都血夜 篡夺帝国大权，十年来从未停止追杀漏网的王室血脉。在 @春宴试探 中察觉林烬异样，却因义女在 @王府决裂 中的背叛而痛失先机。" },
+  { id: "lu",   name: "陆沉",   role: "北境军少帅",       color: "#059669", appearDate: "2020-05-20", x: 670, y: 180,
+    exp: "北境十万铁骑的少帅，性情豪爽重义。早年在 @北境黑市初建 时与苏璃有过一段旧缘；在 @星辉学院大比 与林烬不打不相识，随后在 @北境断崖伏击 成为生死之交，最终率军 @帝都兵临。" },
+  { id: "su",   name: "苏璃",   role: "黑市情报商人",     color: "#db2777", appearDate: "2021-11-08", x: 470, y: 550,
+    exp: "地下情报网的操盘手，信奉利益至上。自 @北境黑市初建 后便游走于黑白两道，曾在 @黑市密约 中两头通吃。但内心始终放不下陆沉，在 @禁军密誓 中冒死送出关键密匙。" },
+  { id: "xiao", name: "萧厉",   role: "影杀殿首领",       color: "#dc2626", appearDate: "2016-01-15", x: 860, y: 310,
+    exp: "叶无咎麾下最冷酷的暗刃。当年亲手执行了 @旧都血夜 的屠城令，十年后又策划了 @北境断崖伏击。在 @雪原反杀 中元气大伤，最终在 @黎明之前 死于沈清秋剑下。" },
+  { id: "bai",  name: "白薇",   role: "帝国首席医师",     color: "#0d9488", appearDate: "2020-05-20", x: 110, y: 340,
+    exp: "医毒双绝的传奇女医。在 @荒原获救 中救回垂死的林烬，医馆也成了众人暗中联络的安全屋。在 @禁军密誓 中促成了林烬与禁军统领的秘密结盟。" },
+  { id: "qi",   name: "齐修远", role: "星辉学院院长",     color: "#2563eb", appearDate: "2022-03-10", x: 470, y: 130,
+    exp: "老谋深算的学院掌舵人。自 @星辉学院大比 看穿林烬来历后一直按兵不动，直到 @帝都兵临 之时才宣布学院保持中立，为旧朝复辟让开道路。" },
+  { id: "yan",  name: "燕十三", role: "北境斥候营长",     color: "#16a34a", appearDate: "2023-09-01", x: 850, y: 130,
+    exp: "陆沉最信赖的锋矢。在 @北境断崖伏击 中浴血护主，三年后亲自率部完成 @雪原反杀，重创影杀殿。" },
+  { id: "tang", name: "唐婉",   role: "摄政王府义女",     color: "#9333ea", appearDate: "2022-03-10", x: 670, y: 600,
+    exp: "叶无咎培养的棋子，心思细腻。在 @春宴试探 后对林烬产生复杂情愫，最终在 @王府决裂 中选择销毁关键卷宗，彻底背离养父。" },
+  { id: "han",  name: "韩烈",   role: "帝国禁军统领",     color: "#ea580c", appearDate: "2023-09-01", x: 880, y: 540,
+    exp: "潜伏在摄政王眼皮底下的旧朝忠臣。在 @禁军密誓 中向林烬单膝跪地效忠，并在 @帝都兵临 当天亲手打开帝都城门。" },
+  { id: "qing", name: "青鸾",   role: "暗阁传信使",       color: "#4f46e5", appearDate: "2021-11-08", x: 110, y: 550,
+    exp: "苏璃的影子搭档，轻功独步天下。从 @北境黑市初建 到 @黑市密约，所有绝密信件皆由她亲手送达。" },
+  { id: "gu",   name: "顾北望", role: "旧朝流亡皇叔",     color: "#ca8a04", appearDate: "2024-06-18", x: 120, y: 140,
+    exp: "隐居南疆的旧朝亲王。在 @南疆寻亲 时起初百般试探，直到 @虎符归位 才真正交出旧部兵权，随后参与 @帝都兵临。" }
+];
+
+const DEFAULT_RELATIONS = [
+  { from: "lin", to: "shen", appearDate: "2016-01-15", rules: [{ date: "2016-01-15", label: "主仆旧缘", type: "family" }, { date: "2022-03-10", label: "互相试探", type: "secret" }, { date: "2024-06-18", label: "生死托付", type: "ally" }] },
+  { from: "lin", to: "mo", appearDate: "2016-01-15", rules: [{ date: "2016-01-15", label: "暗中庇护", type: "mentor" }, { date: "2022-03-10", label: "秘密师徒", type: "mentor" }] },
+  { from: "lin", to: "ye", appearDate: "2016-01-15", rules: [{ date: "2016-01-15", label: "灭门之仇", type: "enemy" }, { date: "2025-04-12", label: "宿命死敌", type: "enemy" }] },
+  { from: "lin", to: "lu", appearDate: "2022-03-10", rules: [{ date: "2022-03-10", label: "大比对手", type: "secret" }, { date: "2023-09-01", label: "过命战友", type: "ally" }] },
+  { from: "lin", to: "su", appearDate: "2022-10-04", rules: [{ date: "2022-10-04", label: "情报交易", type: "secret" }] },
+  { from: "lin", to: "bai", appearDate: "2020-05-20", rules: [{ date: "2020-05-20", label: "救命之恩", type: "ally" }] },
+  { from: "lin", to: "qi", appearDate: "2022-03-10", rules: [{ date: "2022-03-10", label: "师长考验", type: "mentor" }] },
+  { from: "lin", to: "tang", appearDate: "2024-01-22", rules: [{ date: "2024-01-22", label: "立场对立", type: "secret" }] },
+  { from: "lin", to: "han", appearDate: "2025-04-12", rules: [{ date: "2025-04-12", label: "暗中效忠", type: "ally" }] },
+  { from: "lin", to: "gu", appearDate: "2024-06-18", rules: [{ date: "2024-06-18", label: "叔侄猜忌", type: "secret" }, { date: "2025-11-03", label: "托付虎符", type: "family" }] },
+  { from: "shen", to: "xiao", appearDate: "2016-01-15", rules: [{ date: "2016-01-15", label: "杀父之仇", type: "enemy" }] },
+  { from: "shen", to: "bai", appearDate: "2020-05-20", rules: [{ date: "2020-05-20", label: "闺蜜密友", type: "ally" }] },
+  { from: "shen", to: "qi", appearDate: "2022-03-10", rules: [{ date: "2022-03-10", label: "首席弟子", type: "mentor" }] },
+  { from: "ye", to: "xiao", appearDate: "2016-01-15", rules: [{ date: "2016-01-15", label: "主从暗刃", type: "enemy" }] },
+  { from: "ye", to: "mo", appearDate: "2016-01-15", rules: [{ date: "2016-01-15", label: "十年对弈", type: "enemy" }] },
+  { from: "ye", to: "tang", appearDate: "2022-03-10", rules: [{ date: "2022-03-10", label: "养父与棋子", type: "family" }, { date: "2026-03-08", label: "背叛决裂", type: "enemy" }] },
+  { from: "ye", to: "han", appearDate: "2023-09-01", rules: [{ date: "2023-09-01", label: "表面信任", type: "secret" }] },
+  { from: "lu", to: "su", appearDate: "2021-11-08", rules: [{ date: "2021-11-08", label: "旧日亏欠", type: "secret" }, { date: "2025-04-12", label: "暗中相护", type: "family" }] },
+  { from: "lu", to: "yan", appearDate: "2023-09-01", rules: [{ date: "2023-09-01", label: "铁血副手", type: "ally" }] },
+  { from: "su", to: "qing", appearDate: "2021-11-08", rules: [{ date: "2021-11-08", label: "黑市搭档", type: "ally" }] },
+  { from: "mo", to: "bai", appearDate: "2020-05-20", rules: [{ date: "2020-05-20", label: "密信往来", type: "ally" }] },
+  { from: "mo", to: "gu", appearDate: "2024-06-18", rules: [{ date: "2024-06-18", label: "前朝同僚", type: "family" }] },
+  { from: "tang", to: "xiao", appearDate: "2023-09-01", rules: [{ date: "2023-09-01", label: "互相提防", type: "secret" }] },
+  { from: "yan", to: "xiao", appearDate: "2023-09-01", rules: [{ date: "2023-09-01", label: "雪原死斗", type: "enemy" }] }
+];
+
+const DEFAULT_EVENTS = [
+  { id: "e1",  date: "2016-01-15", title: "旧都血夜", summary: "@叶无咎 发动政变，@萧厉 率影杀殿屠城；@沈清秋 父亲战死，@墨先生 以禁术掩护幼年 @林烬 突围。", chars: ["lin", "shen", "mo", "ye", "xiao"], impacts: { ye: "high", lin: "high", mo: "mid", xiao: "mid", shen: "low" } },
+  { id: "e2",  date: "2020-05-20", title: "荒原获救", summary: "@林烬 在逃亡中旧伤复发，@白薇 受 @墨先生 所托出手相救，与年少的 @沈清秋 结为密友。", chars: ["lin", "bai", "shen", "mo"], impacts: { bai: "high", lin: "high", mo: "mid", shen: "low" } },
+  { id: "e3",  date: "2021-11-08", title: "北境黑市初建", summary: "@苏璃 与 @青鸾 在黑市站稳脚跟；@陆沉 途径此地时与 @苏璃 因一枚玉佩结下渊源。", chars: ["lu", "su", "qing"], impacts: { su: "high", qing: "mid", lu: "low" } },
+  { id: "e4",  date: "2022-03-10", title: "星辉学院大比", summary: "@林烬 化名入学并展露火系残招，引起 @齐修远 、@沈清秋 的注意，并与 @陆沉 在擂台交手。", chars: ["lin", "shen", "lu", "qi"], impacts: { lin: "high", lu: "high", shen: "mid", qi: "low" } },
+  { id: "e5",  date: "2022-10-04", title: "黑市密约", summary: "@林烬 通过 @陆沉 牵线买下旧都密信，@苏璃 趁机将情报高价转卖了两头，@青鸾 负责暗中传递。", chars: ["lin", "lu", "su", "qing"], impacts: { su: "high", lin: "mid", lu: "low", qing: "low" } },
+  { id: "e6",  date: "2023-09-01", title: "北境断崖伏击", summary: "@萧厉 率刺客截杀北境军，@燕十三 拼死护主，@沈清秋 认出杀父仇人剑法，@林烬 重伤救下 @陆沉 。", chars: ["lin", "shen", "lu", "xiao", "yan"], impacts: { xiao: "high", lin: "high", lu: "mid", shen: "mid", yan: "mid" } },
+  { id: "e7",  date: "2024-01-22", title: "春宴试探", summary: "摄政王府春宴上，@唐婉 奉 @叶无咎 之命试探 @林烬 身份，两人几番交锋却意外生出微妙默契。", chars: ["lin", "ye", "tang"], impacts: { tang: "high", lin: "high", ye: "mid" } },
+  { id: "e8",  date: "2024-06-18", title: "南疆寻亲", summary: "@林烬 秘密南下拜见皇叔 @顾北望 ，皇叔多疑不肯交出虎符，@墨先生 写信作保，@沈清秋 暗中护送。", chars: ["lin", "gu", "mo", "shen"], impacts: { lin: "high", gu: "high", mo: "mid", shen: "low" } },
+  { id: "e9",  date: "2025-04-12", title: "禁军密誓", summary: "禁军统领 @韩烈 暗中查明 @林烬 身份，在 @白薇 医馆内立誓效忠；@苏璃 也冒险送出关键密匙。", chars: ["lin", "han", "bai", "su"], impacts: { han: "high", lin: "high", su: "mid", bai: "low" } },
+  { id: "e10", date: "2025-11-03", title: "虎符归位", summary: "@顾北望 终于认可 @林烬 的魄力，将半枚旧朝虎符正式托付给他，@陆沉 在旁见证。", chars: ["lin", "gu", "lu"], impacts: { gu: "high", lin: "high", lu: "low" } },
+  { id: "e11", date: "2026-03-08", title: "王府决裂", summary: "@唐婉 不愿再做杀人棋子，暗中销毁 @叶无咎 追查 @林烬 的卷宗，与养父彻底决裂。", chars: ["tang", "ye", "lin"], impacts: { tang: "high", ye: "high", lin: "low" } },
+  { id: "e12", date: "2026-07-19", title: "雪原反杀", summary: "@陆沉 与 @燕十三 设伏反杀影杀殿主力，@萧厉 重伤遁走。", chars: ["lu", "yan", "xiao"], impacts: { lu: "high", yan: "mid", xiao: "high" } },
+  { id: "e13", date: "2026-10-05", title: "帝都兵临", summary: "@林烬 与 @陆沉 、@顾北望 会师帝都城外，@韩烈 打开城门，@齐修远 宣布学院保持中立。", chars: ["lin", "lu", "han", "qi", "gu"], impacts: { lin: "high", lu: "high", han: "mid", gu: "mid", qi: "low" } },
+  { id: "e14", date: "2026-11-28", title: "黎明之前", summary: "@沈清秋 于祭坛外手刃 @萧厉 报得父仇，@林烬 在 @墨先生 协助下与 @叶无咎 展开最终决战。", chars: ["lin", "shen", "ye", "xiao", "mo"], impacts: { lin: "high", ye: "high", shen: "high", xiao: "mid", mo: "mid" } }
+];
+
+const PROJECTS_KEY = "xingzhi_projects_index_v1";
+let projectsIndex = []; // [{ id, name }]
+let currentProjectId = "proj_default";
+
+let characters = [];
+let relations = [];
+let timelineEvents = [];
+
+function getProjectStorageKey(pid) {
+  return pid === "proj_default" ? STORAGE_KEY : `xingzhi_proj_${pid}`;
+}
+
+function initProjects() {
+  try {
+    const rawIdx = localStorage.getItem(PROJECTS_KEY);
+    if (rawIdx) {
+      const parsed = JSON.parse(rawIdx);
+      projectsIndex = parsed.list || [{ id: "proj_default", name: "示例：《苍穹余烬》" }];
+      currentProjectId = parsed.currentId || projectsIndex[0].id;
+    } else {
+      projectsIndex = [{ id: "proj_default", name: "示例：《苍穹余烬》" }];
+      currentProjectId = "proj_default";
+    }
+  } catch (e) {
+    projectsIndex = [{ id: "proj_default", name: "示例：《苍穹余烬》" }];
+    currentProjectId = "proj_default";
+  }
+  renderProjectSelect();
+}
+
+const isLanMode = !window.desktopAPI && (
+  location.hostname === "localhost" ||
+  location.hostname === "127.0.0.1" ||
+  /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)
+);
+
+function saveProjectsIndex(broadcast = true) {
+  const payload = { list: projectsIndex, currentId: currentProjectId };
+  try { localStorage.setItem(PROJECTS_KEY, JSON.stringify(payload)); } catch (e) {}
+  if (broadcast && window.desktopAPI) {
+    window.desktopAPI.saveProjectsIndex(payload);
+  } else if (broadcast && isLanMode) {
+    fetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => {});
+  }
+}
+
+function renderProjectSelect() {
+  const sel = document.getElementById("project-select");
+  if (!sel) return;
+  sel.innerHTML = projectsIndex.map(p => `<option value="${p.id}" ${p.id === currentProjectId ? "selected" : ""}>${p.name}</option>`).join("");
+}
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(getProjectStorageKey(currentProjectId));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      characters = parsed.characters || [];
+      relations = parsed.relations || [];
+      timelineEvents = parsed.timelineEvents || [];
+      return;
+    }
+  } catch (e) {}
+  if (currentProjectId === "proj_default") {
+    characters = structuredClone(DEFAULT_CHARACTERS);
+    relations = structuredClone(DEFAULT_RELATIONS);
+    timelineEvents = structuredClone(DEFAULT_EVENTS);
+  } else {
+    characters = [];
+    relations = [];
+    timelineEvents = [];
+  }
+}
+
+function saveData(broadcast = true) {
+  const payload = { characters, relations, timelineEvents };
+  try { localStorage.setItem(getProjectStorageKey(currentProjectId), JSON.stringify(payload)); } catch (e) {}
+  if (broadcast && window.desktopAPI) {
+    window.desktopAPI.saveProjectData(currentProjectId, payload);
+  } else if (broadcast && isLanMode) {
+    fetch(`/api/project/${encodeURIComponent(currentProjectId)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => {});
+  }
+}
+
+initProjects();
+loadData();
+
+// ================= 2. 历史记录与全局同步 =================
+function sortEvents() { timelineEvents.sort((a, b) => a.date.localeCompare(b.date)); }
+sortEvents();
+
+let currentDate = timelineEvents.length ? timelineEvents[timelineEvents.length - 1].date : "2026-11-28";
+let hoveredId = null;
+let highlightedEventChars = new Set();
+let openWindows = [];
+let activeTabId = null;
+let mainDockBox = { x: null, y: 72, w: 400, h: 510, z: 100 };
+let topZ = 100;
+let pan = { x: 0, y: 0, scale: 1 };
+let isPanning = false;
+let panStart = { x: 0, y: 0 };
+
+const nodeScaleState = {};
+characters.forEach(c => { nodeScaleState[c.id] = 1; });
+
+const viewport = document.getElementById("viewport");
+const nodesLayer = document.getElementById("nodes-layer");
+const edgesSvg = document.getElementById("edges-svg");
+const windowsLayer = document.getElementById("windows-layer");
+const tlSlider = document.getElementById("tl-slider");
+
+let undoStack = [];
+let redoStack = [];
+
+function pushHistory() {
+  undoStack.push(JSON.stringify({ characters, relations, timelineEvents, currentDate }));
+  if (undoStack.length > 40) undoStack.shift();
+  redoStack = [];
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+  document.getElementById("btn-undo").disabled = undoStack.length === 0;
+  document.getElementById("btn-redo").disabled = redoStack.length === 0;
+}
+
+function applySnapshot(snapStr) {
+  const snap = JSON.parse(snapStr);
+  characters = snap.characters;
+  relations = snap.relations;
+  timelineEvents = snap.timelineEvents;
+  if (snap.currentDate) currentDate = snap.currentDate;
+  openWindows = openWindows.filter(w => w.charId === "all" || characters.some(c => c.id === w.charId));
+  if (activeTabId && !openWindows.some(w => w.id === activeTabId)) {
+    const firstDocked = openWindows.find(w => w.docked);
+    activeTabId = firstDocked ? firstDocked.id : null;
+  }
+  syncAll();
+}
+
+function doUndo() {
+  if (undoStack.length === 0) return;
+  redoStack.push(JSON.stringify({ characters, relations, timelineEvents, currentDate }));
+  applySnapshot(undoStack.pop());
+  updateHistoryButtons();
+}
+
+function doRedo() {
+  if (redoStack.length === 0) return;
+  undoStack.push(JSON.stringify({ characters, relations, timelineEvents, currentDate }));
+  applySnapshot(redoStack.pop());
+  updateHistoryButtons();
+}
+
+function preserveDraftsBeforeRender() {
+  openWindows.forEach(w => {
+    if (w.type === "char" && w.editing) {
+      const ta = document.getElementById("ta_" + w.charId);
+      if (ta) w.draftExp = ta.value;
+    }
+  });
+}
+
+const urlParams = new URLSearchParams(window.location.search);
+const windowRoleView = urlParams.get("view") || "cards"; // 'cards' | 'timeline'
+let currentMainPage = windowRoleView;
+let tlFilterCharId = "all";
+
+window.switchMainPage = function(page) {
+  // 在桌面端点击另一个视图时，直接唤起独立原生系统窗口，实现双窗口同时查看！
+  if (window.desktopAPI) {
+    if (windowRoleView === "cards" && page === "timeline") {
+      window.desktopAPI.openViewWindow("timeline");
+      return;
+    }
+    if (windowRoleView === "timeline" && page === "cards") {
+      window.desktopAPI.openViewWindow("cards");
+      return;
+    }
+  }
+  applyPageLayout(page);
+};
+
+function applyPageLayout(page) {
+  currentMainPage = page;
+  document.getElementById("nav-cards").classList.toggle("active", page === "cards");
+  document.getElementById("nav-timeline").classList.toggle("active", page === "timeline");
+
+  const isCards = page === "cards";
+  const tlPage = document.getElementById("main-timeline-page");
+
+  document.getElementById("stage").style.display = isCards ? "block" : "none";
+  document.getElementById("windows-layer").style.display = isCards ? "block" : "none";
+  document.querySelector(".timeline-bar").style.display = isCards ? "flex" : "none";
+  document.getElementById("btn-reset-view").style.display = isCards ? "inline-flex" : "none";
+  document.getElementById("btn-auto-layout").style.display = isCards ? "inline-flex" : "none";
+
+  tlPage.classList.toggle("active", !isCards);
+
+  if (!isCards) renderMainTimelinePage();
+  syncLayoutToViewport();
+}
+
+// 窗口缩小/扩大时，页面内容与悬浮窗口实时自适应调整
+function syncLayoutToViewport() {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const topbar = document.querySelector(".topbar");
+  const topOffset = topbar ? topbar.offsetHeight + 18 : 62;
+
+  const tlPage = document.getElementById("main-timeline-page");
+  if (tlPage) tlPage.style.paddingTop = topOffset + "px";
+
+  const clampBox = (box) => {
+    if (box.w === undefined) box.w = 400;
+    if (box.h === undefined) box.h = 500;
+    box.w = Math.max(280, Math.min(box.w, vw - 24));
+    box.h = Math.max(220, Math.min(box.h, vh - topOffset - 88));
+    if (box.x === null || box.x === undefined) box.x = vw - box.w - 16;
+    box.x = Math.max(12, Math.min(box.x, vw - box.w - 12));
+    box.y = Math.max(topOffset, Math.min(box.y, vh - box.h - 80));
+  };
+
+  if (openWindows.some(w => w.docked)) clampBox(mainDockBox);
+  openWindows.filter(w => !w.docked).forEach(w => clampBox(w));
+
+  if (openWindows.length > 0 && currentMainPage === "cards") {
+    renderWindows();
+  }
+}
+
+window.addEventListener("resize", syncLayoutToViewport);
+
+function getRelationAtDate(rel, dateStr) {
+  if (rel.appearDate > dateStr) return null;
+  let cur = rel.rules[0];
+  for (const r of rel.rules) if (r.date <= dateStr) cur = r;
+  return cur;
+}
+
+window.setTlFilterChar = function(cid) {
+  tlFilterCharId = cid;
+  renderMainTimelinePage();
+};
+
+window.jumpToCardFromTimeline = function(charId) {
+  if (window.desktopAPI && windowRoleView === "timeline") {
+    window.desktopAPI.focusCharInCards(charId);
+    return;
+  }
+  applyPageLayout("cards");
+  openCharWindow(charId);
+};
+
+function renderMainTimelinePage() {
+  const chipsEl = document.getElementById("tl-filter-chips");
+  const trackEl = document.getElementById("main-plot-track");
+  if (!chipsEl || !trackEl) return;
+
+  chipsEl.innerHTML = `
+    <div class="filter-chip ${tlFilterCharId === "all" ? "active" : ""}" onclick="setTlFilterChar('all')">全部主线</div>
+    ${characters.map(c => `
+      <div class="filter-chip ${tlFilterCharId === c.id ? "active" : ""}" onclick="setTlFilterChar('${c.id}')">
+        <span class="rel-dot" style="background:${c.color}"></span>
+        <span>${c.name}</span>
+      </div>
+    `).join("")}
+  `;
+
+  const filteredEvents = tlFilterCharId === "all"
+    ? timelineEvents
+    : timelineEvents.filter(ev => ev.chars.includes(tlFilterCharId));
+
+  trackEl.innerHTML = filteredEvents.length ? filteredEvents.map(ev => {
+    // 实时从人物卡关系网计算该时间点下的参与者关系快照
+    const relSnapshots = [];
+    relations.forEach(rel => {
+      if (ev.chars.includes(rel.from) && ev.chars.includes(rel.to)) {
+        const st = getRelationAtDate(rel, ev.date);
+        if (st) {
+          const a = characters.find(x => x.id === rel.from);
+          const b = characters.find(x => x.id === rel.to);
+          const color = st.color || REL_COLORS[st.type] || "#64748b";
+          if (a && b) relSnapshots.push({ aName: a.name, bName: b.name, label: st.label, color });
+        }
+      }
+    });
+
+    // 实时匹配文字中的人物跳转（跳回人物卡并打开名片）
+    const sortedChars = characters.slice().sort((a, b) => b.name.length - a.name.length);
+    let summaryHtml = escapeHtml(ev.summary);
+    sortedChars.forEach(c => {
+      const token = `@${c.name}`;
+      if (summaryHtml.includes(token)) {
+        summaryHtml = summaryHtml.split(token).join(
+          `<span class="at-char-link" onclick="jumpToCardFromTimeline('${c.id}')" title="跳转到人物卡：${c.name}">${c.name}</span>`
+        );
+      }
+    });
+
+    return `
+      <div class="plot-card">
+        <div class="plot-head">
+          <span class="plot-date">${formatCNDate(ev.date)}</span>
+          <button class="ev-edit-btn" onclick="openEditEventModal('${ev.id}')">✎ 编辑剧情</button>
+        </div>
+        <div class="plot-title">${ev.title}</div>
+        <div class="plot-summary">${summaryHtml}</div>
+        <div class="plot-sync-box">
+          <div>
+            <div class="plot-sync-col-title">涉及人物（实时同步自人物卡）</div>
+            <div class="involved-grid">
+              ${ev.chars.map(cid => {
+                const mc = characters.find(x => x.id === cid);
+                if (!mc) return "";
+                return `
+                  <div class="mini-char-card" onclick="jumpToCardFromTimeline('${mc.id}')">
+                    <span class="rel-dot" style="background:${mc.color}"></span>
+                    <span>${mc.name}</span>
+                    ${renderImpactBadge(getImpactLevel(ev, mc.id))}
+                    <span style="color:var(--text-tertiary);font-size:10.5px;">· ${mc.role}</span>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+          <div>
+            <div class="plot-sync-col-title">当时人物关系（随人物卡更新）</div>
+            <div class="plot-rel-badges">
+              ${relSnapshots.length ? relSnapshots.map(rs => `
+                <span class="plot-rel-pill">
+                  <span class="rel-dot" style="background:${rs.color}"></span>
+                  <span>${rs.aName} ↔ ${rs.bName}：<b>${rs.label}</b></span>
+                </span>
+              `).join("") : '<span style="font-size:11.5px;color:var(--text-tertiary)">暂无交集关系</span>'}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("") : '<div style="text-align:center;padding:40px;color:var(--text-tertiary);">暂无匹配的主线剧情</div>';
+}
+
+function syncAll(broadcast = true) {
+  preserveDraftsBeforeRender();
+  sortEvents();
+  saveData(broadcast);
+  syncTimelineBar();
+  renderGraphDOM();
+  recomputeEventHighlight();
+  renderWindows();
+  updateVisualStates();
+  updateHistoryButtons();
+  if (currentMainPage === "timeline") renderMainTimelinePage();
+}
+
+function syncTimelineBar() {
+  tlSlider.max = Math.max(0, timelineEvents.length - 1);
+  let idx = timelineEvents.findIndex(e => e.date >= currentDate);
+  if (idx === -1) idx = timelineEvents.length - 1;
+  tlSlider.value = idx;
+  const ev = timelineEvents[idx];
+  if (ev) {
+    document.getElementById("tl-date-text").textContent = formatCNDate(ev.date);
+    document.getElementById("tl-event-text").textContent = `事件：${ev.title}`;
+  }
+  document.getElementById("brand-stats").textContent = `${characters.length} 角色 · ${timelineEvents.length} 事件`;
+
+  const ticksEl = document.getElementById("tl-ticks");
+  if (timelineEvents.length > 0) {
+    const picks = [0, Math.floor(timelineEvents.length * 0.33), Math.floor(timelineEvents.length * 0.66), timelineEvents.length - 1];
+    ticksEl.innerHTML = picks.map(i => `<span>${formatCNDate(timelineEvents[i].date)}</span>`).join("");
+  }
+}
+
+function jumpTimelineToDate(targetDate) {
+  if (targetDate > currentDate) {
+    currentDate = targetDate;
+    syncTimelineBar();
+  }
+}
+
+// ================= 3. 神经网络画布 =================
+function getActiveRelationState(rel) {
+  if (rel.appearDate > currentDate) return null;
+  let cur = rel.rules[0];
+  for (const r of rel.rules) if (r.date <= currentDate) cur = r;
+  return cur;
+}
+
+function getNeighbors(charId) {
+  const set = new Set();
+  relations.forEach(rel => {
+    if (!getActiveRelationState(rel)) return;
+    if (rel.from === charId) set.add(rel.to);
+    if (rel.to === charId) set.add(rel.from);
+  });
+  return set;
+}
+
+function renderGraphDOM() {
+  nodesLayer.innerHTML = "";
+  characters.forEach(c => {
+    if (nodeScaleState[c.id] === undefined) nodeScaleState[c.id] = 1;
+    const el = document.createElement("div");
+    el.className = "node-card";
+    el.dataset.id = c.id;
+    el.style.setProperty("--node-color", c.color);
+    // 高级柔和莫兰迪头像：浅色微透明底 + 深色字
+    el.innerHTML = `
+      <div class="node-pinned-badge" title="已打开"></div>
+      <div class="node-header">
+        <div class="node-avatar" style="background: ${c.color};">${c.name[0]}</div>
+        <div class="node-title-wrap">
+          <div class="node-name">${c.name}</div>
+          <div class="node-role">${c.role}</div>
+        </div>
+      </div>
+    `;
+
+    el.addEventListener("mouseenter", () => { hoveredId = c.id; updateVisualStates(); });
+    el.addEventListener("mouseleave", () => { if (hoveredId === c.id) hoveredId = null; updateVisualStates(); });
+
+    let dragMoved = false;
+    el.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      dragMoved = false;
+      const startX = e.clientX, startY = e.clientY;
+      const origX = c.x, origY = c.y;
+      const onMove = (me) => {
+        const dx = (me.clientX - startX) / pan.scale;
+        const dy = (me.clientY - startY) / pan.scale;
+        if (Math.hypot(dx, dy) > 4) dragMoved = true;
+        c.x = origX + dx; c.y = origY + dy;
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        if (dragMoved) {
+          const nx = c.x, ny = c.y;
+          c.x = origX; c.y = origY;
+          pushHistory();
+          c.x = nx; c.y = ny;
+          saveData();
+        } else {
+          openCharWindow(c.id);
+        }
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+
+    nodesLayer.appendChild(el);
+  });
+
+  edgesSvg.innerHTML = "";
+  relations.forEach((rel, idx) => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.dataset.idx = idx;
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("class", "edge-line");
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("class", "edge-label-bg");
+    const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    text.setAttribute("class", "edge-label-text");
+    g.appendChild(path); g.appendChild(rect); g.appendChild(text);
+    edgesSvg.appendChild(g);
+  });
+}
+
+function getOpenCharIds() {
+  return openWindows.filter(w => w.type === "char" && (!w.docked || w.id === activeTabId)).map(w => w.charId);
+}
+
+function getVisibleLinkCharIds() {
+  return openWindows.filter(w => w.type === "char" && !w.hideLinks && (!w.docked || w.id === activeTabId)).map(w => w.charId);
+}
+
+function getActiveFocusSet() {
+  if (hoveredId) return { primaries: new Set([hoveredId]), neighbors: getNeighbors(hoveredId) };
+  const visibleIds = getVisibleLinkCharIds();
+  if (visibleIds.length > 0) {
+    const primaries = new Set(visibleIds);
+    const neighbors = new Set();
+    visibleIds.forEach(id => getNeighbors(id).forEach(nid => { if (!primaries.has(nid)) neighbors.add(nid); }));
+    return { primaries, neighbors };
+  }
+  return { primaries: new Set(), neighbors: new Set() };
+}
+
+function updateVisualStates() {
+  const { primaries, neighbors } = getActiveFocusSet();
+  const openIds = getOpenCharIds();
+  const hasFocus = primaries.size > 0 || highlightedEventChars.size > 0;
+
+  document.querySelectorAll(".node-card").forEach(el => {
+    const id = el.dataset.id;
+    const c = characters.find(x => x.id === id);
+    if (!c) return;
+    const unborn = c.appearDate > currentDate;
+
+    el.classList.remove("is-focus", "is-neighbor", "is-dimmed", "is-unborn", "is-selected");
+    if (openIds.includes(id)) el.classList.add("is-selected");
+    if (unborn) { el.classList.add("is-unborn"); return; }
+
+    if (highlightedEventChars.size > 0) {
+      el.classList.add(highlightedEventChars.has(id) ? (primaries.has(id) ? "is-focus" : "is-neighbor") : "is-dimmed");
+      return;
+    }
+
+    if (hasFocus) {
+      if (primaries.has(id)) el.classList.add("is-focus");
+      else if (neighbors.has(id)) el.classList.add("is-neighbor");
+      else el.classList.add("is-dimmed");
+    }
+  });
+}
+
+function tickAnimation() {
+  const { primaries, neighbors } = getActiveFocusSet();
+  const hasFocus = primaries.size > 0 || highlightedEventChars.size > 0;
+
+  characters.forEach(c => {
+    let targetScale = 1.0;
+    if (c.appearDate <= currentDate) {
+      if (highlightedEventChars.size > 0) {
+        targetScale = primaries.has(c.id) ? 1.24 : (highlightedEventChars.has(c.id) ? 1.12 : 0.92);
+      } else if (hasFocus) {
+        if (primaries.has(c.id)) targetScale = 1.26;
+        else if (neighbors.has(c.id)) targetScale = 1.12;
+        else targetScale = 0.92;
+      }
+    }
+    nodeScaleState[c.id] += (targetScale - nodeScaleState[c.id]) * 0.18;
+    const el = document.querySelector(`.node-card[data-id="${c.id}"]`);
+    if (el) {
+      el.style.left = Math.round(c.x - 84) + "px";
+      el.style.top = Math.round(c.y - 27) + "px";
+      const s = Math.abs(nodeScaleState[c.id] - 1) < 0.004 ? 1 : nodeScaleState[c.id];
+      el.style.transform = s === 1 ? "none" : `scale(${s.toFixed(3)})`;
+    }
+  });
+
+  relations.forEach((rel, idx) => {
+    const g = edgesSvg.querySelector(`g[data-idx="${idx}"]`);
+    if (!g) return;
+    const state = getActiveRelationState(rel);
+    if (!state) { g.style.display = "none"; return; }
+    g.style.display = "block";
+
+    const a = characters.find(c => c.id === rel.from);
+    const b = characters.find(c => c.id === rel.to);
+    if (!a || !b) { g.style.display = "none"; return; }
+    const x1 = a.x, y1 = a.y, x2 = b.x, y2 = b.y;
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const cx = mx - (y2 - y1) * 0.12, cy = my + (x2 - x1) * 0.12;
+
+    const path = g.querySelector("path");
+    const rect = g.querySelector("rect");
+    const text = g.querySelector("text");
+
+    path.setAttribute("d", `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`);
+    const baseColor = state.color || REL_COLORS[state.type] || "#64748b";
+    const isEventEdge = highlightedEventChars.size > 0 && highlightedEventChars.has(rel.from) && highlightedEventChars.has(rel.to);
+    const isRelated = primaries.has(rel.from) || primaries.has(rel.to);
+
+    const activeColor = isEventEdge ? "#d97706" : (hasFocus && isRelated ? baseColor : "#94a3b8");
+    path.setAttribute("stroke", activeColor);
+    path.style.strokeDasharray = isEventEdge ? "5 4" : "none";
+
+    if (isEventEdge) {
+      path.style.opacity = "1";
+      path.style.strokeWidth = "2.6";
+    } else if (hasFocus) {
+      path.style.opacity = isRelated ? "0.9" : "0.14";
+      path.style.strokeWidth = isRelated ? "2.2" : "1.1";
+    } else {
+      path.style.opacity = "0.28";
+      path.style.strokeWidth = "1.3";
+    }
+
+    const showLabel = isEventEdge || isRelated;
+    const lx = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+    const ly = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+    text.textContent = state.label;
+    text.setAttribute("x", lx);
+    text.setAttribute("y", ly);
+    text.setAttribute("fill", activeColor);
+    text.style.opacity = showLabel ? "1" : "0";
+
+    const w = state.label.length * 11.5 + 14;
+    rect.setAttribute("x", lx - w / 2);
+    rect.setAttribute("y", ly - 9.5);
+    rect.setAttribute("width", w);
+    rect.setAttribute("height", 19);
+    rect.setAttribute("stroke", activeColor + "55");
+    rect.style.opacity = showLabel ? "0.96" : "0";
+  });
+
+  requestAnimationFrame(tickAnimation);
+}
+
+// ================= 4. 纯净文字超链接解析 & @联想 =================
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function renderExpWithEventLinks(text, charId) {
+  const sorted = timelineEvents.slice().sort((a, b) => b.title.length - a.title.length);
+  let out = escapeHtml(text);
+  sorted.forEach(ev => {
+    const token = `@${ev.title}`;
+    if (out.includes(token)) {
+      const html = `<span class="at-event-link" onclick="event.stopPropagation(); openEventJump('${charId}', '${ev.id}')" title="查看事件：${ev.title}">${ev.title}</span>`;
+      out = out.split(token).join(html);
+    }
+  });
+  return out;
+}
+
+function renderSummaryWithCharLinks(text) {
+  const sorted = characters.slice().sort((a, b) => b.name.length - a.name.length);
+  let out = escapeHtml(text);
+  sorted.forEach(c => {
+    const token = `@${c.name}`;
+    if (out.includes(token)) {
+      const html = `<span class="at-char-link" onclick="event.stopPropagation(); openCharWindow('${c.id}')" title="打开名片：${c.name}">${c.name}</span>`;
+      out = out.split(token).join(html);
+    }
+  });
+  return out;
+}
+
+function bindAtSuggest(textarea, suggestBox, mode, onAfterInsert = null) {
+  textarea.addEventListener("input", () => {
+    const pos = textarea.selectionStart;
+    const before = textarea.value.slice(0, pos);
+    const match = before.match(/@([^\s@]*)$/);
+    if (!match) { suggestBox.classList.remove("show"); return; }
+    const kw = match[1];
+
+    const items = mode === "event"
+      ? timelineEvents.filter(e => e.title.includes(kw)).map(e => ({ label: e.title, sub: formatCNDate(e.date) }))
+      : characters.filter(c => c.name.includes(kw)).map(c => ({ label: c.name, sub: c.role }));
+
+    if (items.length === 0) { suggestBox.classList.remove("show"); return; }
+
+    suggestBox.innerHTML = items.map(it => `
+      <div class="at-suggest-item" data-val="${it.label}">
+        <span>${it.label}</span>
+        <span class="at-suggest-sub">${it.sub}</span>
+      </div>
+    `).join("");
+    suggestBox.classList.add("show");
+
+    suggestBox.querySelectorAll(".at-suggest-item").forEach(el => {
+      el.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        const val = el.dataset.val;
+        const newBefore = before.replace(/@([^\s@]*)$/, `@${val} `);
+        textarea.value = newBefore + textarea.value.slice(pos);
+        textarea.focus();
+        textarea.selectionStart = textarea.selectionEnd = newBefore.length;
+        suggestBox.classList.remove("show");
+        if (onAfterInsert) onAfterInsert();
+      });
+    });
+  });
+}
+
+// ================= 5. 浏览器标签页 + 独立拆出窗口管理器 =================
+function getSpawnPos(index) {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const baseX = Math.max(40, vw - 840 - (index % 3) * 28);
+  const baseY = 74 + (index % 3) * 28;
+  return { x: Math.min(vw - 420, Math.max(20, baseX)), y: Math.min(vh - 340, baseY) };
+}
+
+function bringToFront(winId) {
+  if (winId === "__main_dock__") mainDockBox.z = ++topZ;
+  else {
+    const w = openWindows.find(x => x.id === winId);
+    if (!w) return;
+    w.z = ++topZ;
+  }
+  document.querySelectorAll(".float-win").forEach(el => {
+    const isThis = el.dataset.winId === winId;
+    el.classList.toggle("is-active-win", isThis);
+    if (isThis) el.style.zIndex = topZ;
+  });
+}
+
+window.switchTab = function(winId) {
+  preserveDraftsBeforeRender();
+  activeTabId = winId;
+  mainDockBox.z = ++topZ;
+  recomputeEventHighlight();
+  renderWindows();
+  updateVisualStates();
+};
+
+window.detachWindow = function(winId) {
+  preserveDraftsBeforeRender();
+  const w = openWindows.find(x => x.id === winId);
+  if (!w) return;
+  w.docked = false;
+  const pos = getSpawnPos(openWindows.filter(x => !x.docked).length);
+  w.x = pos.x; w.y = pos.y; w.z = ++topZ;
+  if (activeTabId === winId) {
+    const nextDocked = openWindows.find(x => x.docked && x.id !== winId);
+    activeTabId = nextDocked ? nextDocked.id : null;
+  }
+  renderWindows();
+  updateVisualStates();
+};
+
+window.dockWindow = function(winId) {
+  preserveDraftsBeforeRender();
+  const w = openWindows.find(x => x.id === winId);
+  if (!w) return;
+  w.docked = true;
+  activeTabId = winId;
+  mainDockBox.z = ++topZ;
+  renderWindows();
+  updateVisualStates();
+};
+
+window.openCharWindow = function(charId) {
+  preserveDraftsBeforeRender();
+  const c = characters.find(x => x.id === charId);
+  if (c) jumpTimelineToDate(c.appearDate);
+
+  const winId = "char_" + charId;
+  const existing = openWindows.find(w => w.id === winId);
+  if (existing) {
+    if (existing.docked) switchTab(winId);
+    else { bringToFront(winId); renderWindows(); updateVisualStates(); }
+    return;
+  }
+
+  openWindows.push({ id: winId, type: "char", charId, docked: true, z: ++topZ, editing: false });
+  activeTabId = winId;
+  mainDockBox.z = ++topZ;
+  renderWindows();
+  updateVisualStates();
+};
+
+window.openEventJump = function(charId, eventId) {
+  const ev = timelineEvents.find(e => e.id === eventId);
+  if (ev) {
+    jumpTimelineToDate(ev.date);
+    if (charId !== "all" && !ev.chars.includes(charId)) {
+      ev.chars.push(charId);
+      saveData();
+    }
+  }
+  openTimelineWindow(charId, eventId);
+};
+
+window.openTimelineWindow = function(charId, eventId = null) {
+  preserveDraftsBeforeRender();
+  const winId = "tl_" + charId;
+  const existing = openWindows.find(w => w.id === winId);
+  if (existing) {
+    if (eventId) existing.eventId = eventId;
+    if (existing.docked) switchTab(winId);
+    else bringToFront(winId);
+    recomputeEventHighlight();
+    renderWindows();
+    updateVisualStates();
+    return;
+  }
+  openWindows.push({ id: winId, type: "timeline", charId, eventId, docked: true, z: ++topZ });
+  activeTabId = winId;
+  mainDockBox.z = ++topZ;
+  recomputeEventHighlight();
+  renderWindows();
+  updateVisualStates();
+};
+
+window.closeWindow = function(winId) {
+  openWindows = openWindows.filter(w => w.id !== winId);
+  if (activeTabId === winId) {
+    const dockedList = openWindows.filter(w => w.docked);
+    activeTabId = dockedList.length ? dockedList[dockedList.length - 1].id : null;
+  }
+  recomputeEventHighlight();
+  renderWindows();
+  updateVisualStates();
+};
+
+function recomputeEventHighlight() {
+  highlightedEventChars.clear();
+  openWindows.forEach(w => {
+    const isVisibleTab = !w.docked || w.id === activeTabId;
+    if (isVisibleTab && w.type === "timeline" && w.eventId) {
+      const ev = timelineEvents.find(e => e.id === w.eventId);
+      if (ev) ev.chars.forEach(cid => highlightedEventChars.add(cid));
+    }
+  });
+}
+
+window.toggleEditExp = function(charId) {
+  const w = openWindows.find(x => x.id === "char_" + charId);
+  if (!w) return;
+  w.editing = !w.editing;
+  if (w.editing) {
+    const c = characters.find(x => x.id === charId);
+    w.draftExp = c ? c.exp : "";
+  }
+  renderWindows();
+};
+
+window.saveExp = function(charId) {
+  const ta = document.getElementById("ta_" + charId);
+  const c = characters.find(x => x.id === charId);
+  if (ta && c) {
+    pushHistory();
+    c.exp = ta.value;
+    timelineEvents.forEach(ev => {
+      if (c.exp.includes("@" + ev.title) && !ev.chars.includes(c.id)) ev.chars.push(c.id);
+    });
+  }
+  const w = openWindows.find(x => x.id === "char_" + charId);
+  if (w) { w.editing = false; delete w.draftExp; }
+  syncAll();
+};
+
+window.addInlineRelation = function(fromId) {
+  const targetEl = document.getElementById("addrel_target_" + fromId);
+  const labelEl = document.getElementById("addrel_label_" + fromId);
+  const colorEl = document.getElementById("addrel_color_" + fromId);
+  if (!targetEl || !labelEl || !colorEl) return;
+
+  const targetId = targetEl.value;
+  const label = labelEl.value.trim() || "关联";
+  const color = colorEl.value || "#2563eb";
+  if (!targetId || targetId === fromId) return;
+
+  pushHistory();
+
+  const fromChar = characters.find(c => c.id === fromId);
+  const toChar = characters.find(c => c.id === targetId);
+  if (fromChar && fromChar.appearDate > currentDate) jumpTimelineToDate(fromChar.appearDate);
+  if (toChar && toChar.appearDate > currentDate) jumpTimelineToDate(toChar.appearDate);
+
+  const existingRel = relations.find(r =>
+    (r.from === fromId && r.to === targetId) || (r.from === targetId && r.to === fromId)
+  );
+  if (existingRel) {
+    if (existingRel.appearDate > currentDate) existingRel.appearDate = currentDate;
+    const sameDateRule = existingRel.rules.find(r => r.date === currentDate);
+    if (sameDateRule) { sameDateRule.label = label; sameDateRule.color = color; }
+    else {
+      existingRel.rules.push({ date: currentDate, label, type: "custom", color });
+      existingRel.rules.sort((a, b) => a.date.localeCompare(b.date));
+    }
+  } else {
+    relations.push({ from: fromId, to: targetId, appearDate: currentDate, rules: [{ date: currentDate, label, type: "custom", color }] });
+  }
+  syncAll();
+};
+
+window.toggleWindowLinks = function(winId) {
+  preserveDraftsBeforeRender();
+  const w = openWindows.find(x => x.id === winId);
+  if (!w) return;
+  w.hideLinks = !w.hideLinks;
+  renderWindows();
+  updateVisualStates();
+};
+
+window.delInlineRelation = function(fromId, targetId) {
+  pushHistory();
+  relations = relations.filter(r =>
+    !((r.from === fromId && r.to === targetId) || (r.from === targetId && r.to === fromId))
+  );
+  syncAll();
+};
+
+window.selectTimelineEvent = function(charId, evId) {
+  const w = openWindows.find(x => x.id === "tl_" + charId);
+  if (!w) return;
+  w.eventId = (w.eventId === evId) ? null : evId;
+  recomputeEventHighlight();
+  renderWindows();
+  updateVisualStates();
+};
+
+function buildWinInnerHTML(w, isDocked) {
+  const dockToggleBtn = isDocked
+    ? `<button class="win-btn" title="拆出独立窗口" onclick="detachWindow('${w.id}')">⧉ 独立</button>`
+    : `<button class="win-btn" title="合并回标签页" onclick="dockWindow('${w.id}')">↙ 合并</button>`;
+
+  if (w.type === "char") {
+    const c = characters.find(x => x.id === w.charId);
+    if (!c) return "";
+    const myRels = [];
+    relations.forEach(rel => {
+      const state = getActiveRelationState(rel);
+      if (!state) return;
+      const relColor = state.color || REL_COLORS[state.type] || "#64748b";
+      if (rel.from === c.id) myRels.push({ targetId: rel.to, label: state.label, color: relColor });
+      else if (rel.to === c.id) myRels.push({ targetId: rel.from, label: state.label, color: relColor });
+    });
+    const otherChars = characters.filter(x => x.id !== c.id);
+    const expText = w.draftExp !== undefined ? w.draftExp : c.exp;
+
+    return `
+      <div class="win-titlebar">
+        <div class="win-title-left">
+          <div class="win-avatar" style="background: ${c.color}; color: #ffffff;">${c.name[0]}</div>
+          <div>
+            <div class="win-title-text">${c.name}</div>
+            <div class="win-sub-text">${c.role} · 登场 ${formatCNDate(c.appearDate)}</div>
+          </div>
+        </div>
+        <div class="win-controls">
+          <button class="win-btn" title="编辑资料 / 删除角色" onclick="openEditCharModal('${c.id}')">✎</button>
+          <button class="win-btn ${w.hideLinks ? "is-on" : ""}" title="切换画布亮线" onclick="toggleWindowLinks('${w.id}')">${w.hideLinks ? "已隐线" : "隐线"}</button>
+          ${dockToggleBtn}
+          <button class="win-btn close" onclick="closeWindow('${w.id}')">✕</button>
+        </div>
+      </div>
+      <div class="win-body">
+        <div class="sec-head">
+          <span>人生经历</span>
+          ${w.editing ? `<span class="edit-link" onclick="saveExp('${c.id}')">保存</span>` : `<span class="edit-link" onclick="toggleEditExp('${c.id}')">编辑</span>`}
+        </div>
+        ${w.editing ? `
+          <div class="editor-wrap">
+            <textarea class="rich-textarea" id="ta_${c.id}" placeholder="输入 @ 可关联事件...">${expText}</textarea>
+            <div class="at-suggest-box" id="suggest_${c.id}"></div>
+          </div>
+        ` : `<div class="exp-view">${renderExpWithEventLinks(c.exp, c.id)}</div>`}
+
+        <div class="sec-head"><span>关联人物</span></div>
+        <div class="rel-list">
+          ${myRels.length ? myRels.map(r => {
+            const tc = characters.find(x => x.id === r.targetId);
+            if (!tc) return "";
+            return `
+              <div class="rel-chip" onclick="openCharWindow('${tc.id}')">
+                <span class="rel-dot" style="background:${r.color}"></span>
+                <span>${tc.name}</span>
+                <span class="rel-type">· ${r.label}</span>
+                <span style="margin-left:3px;color:var(--text-tertiary);font-size:12px;" title="删除关系" onclick="event.stopPropagation(); delInlineRelation('${c.id}','${tc.id}')">×</span>
+              </div>
+            `;
+          }).join("") : '<span style="font-size:12px;color:var(--text-tertiary)">暂无关联</span>'}
+        </div>
+
+        <div class="inline-add-rel" onmousedown="event.stopPropagation()">
+          <select id="addrel_target_${c.id}">${otherChars.map(oc => `<option value="${oc.id}">${oc.name}</option>`).join("")}</select>
+          <input type="text" id="addrel_label_${c.id}" placeholder="关系类型" />
+          <input type="color" id="addrel_color_${c.id}" class="color-picker-mini" value="#2563eb" title="连线颜色" />
+          <button type="button" onclick="addInlineRelation('${c.id}')">+连线</button>
+        </div>
+
+        <button class="open-tl-btn" onclick="openTimelineWindow('${c.id}')">查看事件列表</button>
+      </div>
+    `;
+  } else {
+    const isAll = w.charId === "all";
+    const c = isAll ? null : characters.find(x => x.id === w.charId);
+    const listEvents = isAll
+      ? timelineEvents.filter(ev => ev.date <= currentDate)
+      : timelineEvents.filter(ev => ev.date <= currentDate && ev.chars.includes(w.charId));
+
+    return `
+      <div class="win-titlebar">
+        <div class="win-title-left">
+          <div class="win-avatar" style="background: #fef3c7; color: var(--accent-amber); border: 1px solid #fde68a;">📅</div>
+          <div>
+            <div class="win-title-text">${isAll ? "全部事件" : `${c.name} · 关联事件`}</div>
+            <div class="win-sub-text">${listEvents.length} 个事件</div>
+          </div>
+        </div>
+        <div class="win-controls">
+          ${!isAll ? `<button class="win-btn" onclick="openCharWindow('${c.id}')">名片</button>` : ""}
+          ${dockToggleBtn}
+          <button class="win-btn close" onclick="closeWindow('${w.id}')">✕</button>
+        </div>
+      </div>
+      <div class="win-body">
+        <div class="event-list">
+          ${listEvents.length ? listEvents.map(ev => {
+            const isSelected = w.eventId === ev.id;
+            return `
+              <div class="event-item ${isSelected ? 'active' : ''}" id="evcard_${w.id}_${ev.id}" onclick="selectTimelineEvent('${w.charId}', '${ev.id}')">
+                <div class="event-time">
+                  <span>${formatCNDate(ev.date)}</span>
+                  <span>
+                    <span class="ev-edit-btn" onclick="event.stopPropagation(); openEditEventModal('${ev.id}')">✎ 编辑</span>
+                    &nbsp;${ev.chars.length} 人
+                  </span>
+                </div>
+                <div class="event-title">${ev.title}</div>
+                <div class="event-desc">${renderSummaryWithCharLinks(ev.summary)}</div>
+                ${isSelected ? `
+                  <div class="involved-chars" onclick="event.stopPropagation()">
+                    <div class="involved-grid">
+                      ${ev.chars.map(cid => {
+                        const mc = characters.find(x => x.id === cid);
+                        if (!mc) return "";
+                        return `<div class="mini-char-card" onclick="openCharWindow('${mc.id}')"><span class="rel-dot" style="background:${mc.color}"></span><span>${mc.name}</span>${renderImpactBadge(getImpactLevel(ev, mc.id))}</div>`;
+                      }).join("")}
+                    </div>
+                  </div>
+                ` : ""}
+              </div>
+            `;
+          }).join("") : '<span style="font-size:12px;color:var(--text-tertiary)">暂无事件</span>'}
+        </div>
+      </div>
+    `;
+  }
+}
+
+function attachWindowInteractions(winEl, boxObj, winId, dragHandleSelector) {
+  winEl.addEventListener("mousedown", () => bringToFront(winId));
+  const handle = winEl.querySelector(dragHandleSelector);
+  if (handle) {
+    handle.addEventListener("mousedown", (e) => {
+      if (e.target.closest("button, .tab-item")) return;
+      const sx = e.clientX, sy = e.clientY;
+      const ox = boxObj.x, oy = boxObj.y;
+      const onMove = (me) => {
+        boxObj.x = Math.max(0, Math.min(window.innerWidth - 120, ox + (me.clientX - sx)));
+        boxObj.y = Math.max(58, Math.min(window.innerHeight - 130, oy + (me.clientY - sy)));
+        winEl.style.left = boxObj.x + "px";
+        winEl.style.top = boxObj.y + "px";
+      };
+      const onUp = () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  }
+  const resizer = winEl.querySelector(".win-resizer");
+  if (resizer) {
+    resizer.addEventListener("mousedown", (e) => {
+      e.stopPropagation();
+      const sx = e.clientX, sy = e.clientY;
+      const sw = winEl.offsetWidth, sh = winEl.offsetHeight;
+      const onMove = (me) => {
+        boxObj.w = Math.max(310, sw + (me.clientX - sx));
+        boxObj.h = Math.max(240, sh + (me.clientY - sy));
+        winEl.style.width = boxObj.w + "px";
+        winEl.style.height = boxObj.h + "px";
+      };
+      const onUp = () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  }
+}
+
+function renderWindows() {
+  const hasWins = openWindows.length > 0;
+  const detachedWins = openWindows.filter(w => !w.docked);
+  const dockedWins = openWindows.filter(w => w.docked);
+  const hasCharWins = openWindows.some(w => w.type === "char");
+
+  document.getElementById("btn-tile-wins").style.display = detachedWins.length > 1 ? "inline-flex" : "none";
+  document.getElementById("btn-close-all").style.display = hasWins ? "inline-flex" : "none";
+  const toggleAllBtn = document.getElementById("btn-toggle-all-links");
+  toggleAllBtn.style.display = hasCharWins ? "inline-flex" : "none";
+  const allHidden = hasCharWins && openWindows.filter(w => w.type === "char").every(w => w.hideLinks);
+  toggleAllBtn.textContent = allHidden ? "显线" : "隐线";
+
+  windowsLayer.innerHTML = "";
+
+  if (dockedWins.length > 0) {
+    if (!dockedWins.some(w => w.id === activeTabId)) activeTabId = dockedWins[dockedWins.length - 1].id;
+    const activeW = dockedWins.find(w => w.id === activeTabId);
+
+    if (mainDockBox.x === null) mainDockBox.x = Math.max(20, window.innerWidth - mainDockBox.w - 22);
+    const dockEl = document.createElement("div");
+    dockEl.className = `float-win ${mainDockBox.z === topZ ? "is-active-win" : ""}`;
+    dockEl.dataset.winId = "__main_dock__";
+    dockEl.style.left = mainDockBox.x + "px";
+    dockEl.style.top = mainDockBox.y + "px";
+    dockEl.style.width = mainDockBox.w + "px";
+    dockEl.style.height = mainDockBox.h + "px";
+    dockEl.style.zIndex = mainDockBox.z;
+
+    const tabsHtml = dockedWins.map(w => {
+      let label = "", dotColor = "#d97706";
+      if (w.type === "char") {
+        const c = characters.find(x => x.id === w.charId);
+        label = c ? c.name : "人物";
+        dotColor = c ? c.color : "#2563eb";
+      } else {
+        const c = w.charId === "all" ? null : characters.find(x => x.id === w.charId);
+        label = c ? `${c.name}·事件` : "全部事件";
+      }
+      return `
+        <div class="tab-item ${w.id === activeTabId ? "active" : ""}" onclick="switchTab('${w.id}')">
+          <span class="rel-dot" style="background:${dotColor}"></span>
+          <span class="tab-label">${label}</span>
+          <span class="tab-close" onclick="event.stopPropagation(); closeWindow('${w.id}')">×</span>
+        </div>
+      `;
+    }).join("");
+
+    dockEl.innerHTML = `
+      <div class="tab-strip">${tabsHtml}</div>
+      ${buildWinInnerHTML(activeW, true)}
+      <div class="win-resizer" title="调整大小"></div>
+    `;
+
+    attachWindowInteractions(dockEl, mainDockBox, "__main_dock__", ".tab-strip");
+    windowsLayer.appendChild(dockEl);
+
+    if (activeW.type === "char" && activeW.editing) {
+      const ta = document.getElementById("ta_" + activeW.charId);
+      const sb = document.getElementById("suggest_" + activeW.charId);
+      if (ta && sb) bindAtSuggest(ta, sb, "event");
+    }
+    if (activeW.type === "timeline" && activeW.eventId) {
+      const card = document.getElementById(`evcard_${activeW.id}_${activeW.eventId}`);
+      if (card) setTimeout(() => card.scrollIntoView({ behavior: "smooth", block: "nearest" }), 30);
+    }
+  }
+
+  detachedWins.forEach(w => {
+    const winEl = document.createElement("div");
+    winEl.className = `float-win ${w.z === topZ ? "is-active-win" : ""}`;
+    winEl.dataset.winId = w.id;
+    winEl.style.left = w.x + "px";
+    winEl.style.top = w.y + "px";
+    if (w.w) winEl.style.width = w.w + "px";
+    if (w.h) winEl.style.height = w.h + "px";
+    winEl.style.zIndex = w.z;
+
+    winEl.innerHTML = `${buildWinInnerHTML(w, false)}<div class="win-resizer" title="调整大小"></div>`;
+    attachWindowInteractions(winEl, w, w.id, ".win-titlebar");
+    windowsLayer.appendChild(winEl);
+
+    if (w.type === "char" && w.editing) {
+      const ta = document.getElementById("ta_" + w.charId);
+      const sb = document.getElementById("suggest_" + w.charId);
+      if (ta && sb) bindAtSuggest(ta, sb, "event");
+    }
+    if (w.type === "timeline" && w.eventId) {
+      const card = document.getElementById(`evcard_${w.id}_${w.eventId}`);
+      if (card) setTimeout(() => card.scrollIntoView({ behavior: "smooth", block: "nearest" }), 30);
+    }
+  });
+}
+
+document.getElementById("btn-tile-wins").addEventListener("click", () => {
+  const detached = openWindows.filter(w => !w.docked);
+  const cols = Math.max(1, Math.floor((window.innerWidth - 40) / 415));
+  detached.forEach((w, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    w.x = window.innerWidth - 430 - col * 415;
+    w.y = 72 + row * 240;
+  });
+  renderWindows();
+});
+document.getElementById("btn-toggle-all-links").addEventListener("click", () => {
+  const charWins = openWindows.filter(w => w.type === "char");
+  const allHidden = charWins.every(w => w.hideLinks);
+  charWins.forEach(w => { w.hideLinks = !allHidden; });
+  renderWindows();
+  updateVisualStates();
+});
+document.getElementById("btn-close-all").addEventListener("click", () => {
+  openWindows = []; activeTabId = null; highlightedEventChars.clear(); renderWindows(); updateVisualStates();
+});
+document.getElementById("btn-all-events").addEventListener("click", () => openTimelineWindow("all", null));
+
+// ================= 6. 画布、时间轴 & 新建/编辑弹窗 =================
+const stageEl = document.getElementById("stage");
+function applyTransform() { viewport.style.transform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${pan.scale})`; }
+stageEl.addEventListener("mousedown", (e) => {
+  if (e.target === stageEl || e.target === viewport || e.target === edgesSvg) {
+    isPanning = true; panStart = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+  }
+});
+window.addEventListener("mousemove", (e) => { if (!isPanning) return; pan.x = e.clientX - panStart.x; pan.y = e.clientY - panStart.y; applyTransform(); });
+window.addEventListener("mouseup", () => { isPanning = false; });
+stageEl.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  pan.scale = Math.min(2.0, Math.max(0.5, pan.scale * (e.deltaY < 0 ? 1.08 : 0.92)));
+  applyTransform();
+}, { passive: false });
+
+// iPhone / 触屏手势：单指平移画布 + 双指捏合缩放
+let touchPanStart = null;
+let pinchStartDist = null;
+let pinchStartScale = 1;
+stageEl.addEventListener("touchstart", (e) => {
+  if (e.target.closest(".node-card")) return;
+  if (e.touches.length === 1) {
+    touchPanStart = { x: e.touches[0].clientX - pan.x, y: e.touches[0].clientY - pan.y };
+    pinchStartDist = null;
+  } else if (e.touches.length === 2) {
+    touchPanStart = null;
+    pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    pinchStartScale = pan.scale;
+  }
+}, { passive: true });
+stageEl.addEventListener("touchmove", (e) => {
+  if (e.touches.length === 1 && touchPanStart) {
+    e.preventDefault();
+    pan.x = e.touches[0].clientX - touchPanStart.x;
+    pan.y = e.touches[0].clientY - touchPanStart.y;
+    applyTransform();
+  } else if (e.touches.length === 2 && pinchStartDist) {
+    e.preventDefault();
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    pan.scale = Math.min(2.0, Math.max(0.4, pinchStartScale * (d / pinchStartDist)));
+    applyTransform();
+  }
+}, { passive: false });
+stageEl.addEventListener("touchend", () => { touchPanStart = null; pinchStartDist = null; });
+document.getElementById("btn-reset-view").addEventListener("click", () => { pan = { x: 0, y: 0, scale: 1 }; applyTransform(); });
+
+// 一键力导向自动整理画布布局（按关系疏密聚散 + 防重叠，支持撤回）
+document.getElementById("btn-auto-layout").addEventListener("click", () => {
+  if (characters.length === 0) return;
+  pushHistory();
+
+  // 初始化速度与位置
+  const n = characters.length;
+  const vel = characters.map(() => ({ vx: 0, vy: 0 }));
+  const idealDist = 230;
+
+  for (let iter = 0; iter < 120; iter++) {
+    // 1. 节点间斥力（避免任何两张卡挤在一起）
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        let dx = characters[i].x - characters[j].x;
+        let dy = characters[i].y - characters[j].y;
+        const dist = Math.hypot(dx, dy) || 1;
+        // 矩形近似排斥，横向更宽
+        const minGap = 210;
+        if (dist < minGap * 1.4) {
+          const force = (minGap * minGap) / (dist * dist) * 1.8;
+          const fx = (dx / dist) * force;
+          const fy = (dy / dist) * force * 0.72;
+          vel[i].vx += fx; vel[i].vy += fy;
+          vel[j].vx -= fx; vel[j].vy -= fy;
+        }
+      }
+    }
+
+    // 2. 连线引力（有关系的彼此拉近）
+    relations.forEach(rel => {
+      const i = characters.findIndex(c => c.id === rel.from);
+      const j = characters.findIndex(c => c.id === rel.to);
+      if (i === -1 || j === -1) return;
+      const dx = characters[j].x - characters[i].x;
+      const dy = characters[j].y - characters[i].y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const pull = (dist - idealDist) * 0.045;
+      const fx = (dx / dist) * pull;
+      const fy = (dy / dist) * pull;
+      vel[i].vx += fx; vel[i].vy += fy;
+      vel[j].vx -= fx; vel[j].vy -= fy;
+    });
+
+    // 3. 向中心轻微收敛防止飘太远
+    const cx = 500, cy = 350;
+    for (let i = 0; i < n; i++) {
+      vel[i].vx += (cx - characters[i].x) * 0.008;
+      vel[i].vy += (cy - characters[i].y) * 0.008;
+      characters[i].x += Math.max(-28, Math.min(28, vel[i].vx));
+      characters[i].y += Math.max(-22, Math.min(22, vel[i].vy));
+      vel[i].vx *= 0.6;
+      vel[i].vy *= 0.6;
+    }
+  }
+
+  // 4. 最终硬碰撞分离（保证绝对不重叠）
+  for (let pass = 0; pass < 8; pass++) {
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = characters[i].x - characters[j].x;
+        const dy = characters[i].y - characters[j].y;
+        const ox = 192 - Math.abs(dx);
+        const oy = 86 - Math.abs(dy);
+        if (ox > 0 && oy > 0) {
+          if (ox < oy) {
+            const push = (dx >= 0 ? 1 : -1) * (ox / 2 + 2);
+            characters[i].x += push; characters[j].x -= push;
+          } else {
+            const push = (dy >= 0 ? 1 : -1) * (oy / 2 + 2);
+            characters[i].y += push; characters[j].y -= push;
+          }
+        }
+      }
+    }
+  }
+
+  pan = { x: 0, y: 0, scale: 1 };
+  applyTransform();
+  syncAll();
+});
+
+tlSlider.addEventListener("input", (e) => {
+  const idx = parseInt(e.target.value, 10);
+  const ev = timelineEvents[idx];
+  if (!ev) return;
+  preserveDraftsBeforeRender();
+  currentDate = ev.date;
+  document.getElementById("tl-date-text").textContent = formatCNDate(ev.date);
+  document.getElementById("tl-event-text").textContent = `事件：${ev.title}`;
+  updateVisualStates();
+  if (openWindows.length > 0) renderWindows();
+});
+
+// 新建 / 编辑角色弹窗
+const charModalMask = document.getElementById("char-modal-mask");
+const newExpTa = document.getElementById("new-exp");
+bindAtSuggest(newExpTa, document.getElementById("new-char-at-box"), "event");
+let editingCharId = null;
+
+document.getElementById("btn-add-char").addEventListener("click", () => {
+  editingCharId = null;
+  document.getElementById("char-modal-title").textContent = "新建角色";
+  document.getElementById("new-name").value = "";
+  document.getElementById("new-role").value = "";
+  document.getElementById("new-appear-date").value = "2023-09-01";
+  document.getElementById("new-color").value = ["#2563eb","#7c3aed","#059669","#d97706","#e11d48","#0d9488"][characters.length % 6];
+  newExpTa.value = "";
+  document.getElementById("new-exp-group").style.display = "block";
+  document.getElementById("new-rel-group").style.display = "block";
+  document.getElementById("btn-del-char").style.display = "none";
+
+  document.getElementById("multi-rel-box").innerHTML = characters.length ? characters.map((c, idx) => `
+    <div class="multi-rel-row">
+      <input type="checkbox" class="rel-check" data-id="${c.id}" />
+      <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</span>
+      <input type="text" class="rel-label-input" data-id="${c.id}" placeholder="关系类型" />
+      <input type="color" class="rel-color-input color-picker-mini" data-id="${c.id}" value="${['#2563eb','#7c3aed','#059669','#d97706','#e11d48'][idx % 5]}" title="连线颜色" />
+    </div>
+  `).join("") : '<span style="font-size:12px;color:var(--text-tertiary)">暂无其他角色</span>';
+  charModalMask.classList.add("show");
+});
+
+window.openEditCharModal = function(charId) {
+  const c = characters.find(x => x.id === charId);
+  if (!c) return;
+  editingCharId = charId;
+  document.getElementById("char-modal-title").textContent = "编辑角色资料";
+  document.getElementById("new-name").value = c.name;
+  document.getElementById("new-role").value = c.role;
+  document.getElementById("new-appear-date").value = c.appearDate;
+  document.getElementById("new-color").value = c.color;
+  document.getElementById("new-exp-group").style.display = "none";
+  document.getElementById("new-rel-group").style.display = "none";
+  document.getElementById("btn-del-char").style.display = "inline-flex";
+  charModalMask.classList.add("show");
+};
+
+document.getElementById("btn-del-char").addEventListener("click", () => {
+  if (!editingCharId) return;
+  pushHistory();
+  characters = characters.filter(c => c.id !== editingCharId);
+  relations = relations.filter(r => r.from !== editingCharId && r.to !== editingCharId);
+  timelineEvents.forEach(ev => { ev.chars = ev.chars.filter(cid => cid !== editingCharId); });
+  openWindows = openWindows.filter(w => w.charId !== editingCharId);
+  if (activeTabId && !openWindows.some(w => w.id === activeTabId)) {
+    const first = openWindows.find(w => w.docked);
+    activeTabId = first ? first.id : null;
+  }
+  charModalMask.classList.remove("show");
+  syncAll();
+});
+
+document.getElementById("btn-cancel-char").addEventListener("click", () => charModalMask.classList.remove("show"));
+
+function findNonOverlappingPos(baseX, baseY) {
+  const minW = 195, minH = 95;
+  const isFree = (px, py) => characters.every(c => Math.abs(c.x - px) >= minW || Math.abs(c.y - py) >= minH);
+
+  let radius = 190;
+  for (let step = 0; step < 60; step++) {
+    const angle = step * 0.65;
+    const cx = Math.round(baseX + Math.cos(angle) * radius);
+    const cy = Math.round(baseY + Math.sin(angle) * radius * 0.72);
+    if (cx > 90 && cy > 90 && isFree(cx, cy)) return { x: cx, y: cy };
+    radius += 12;
+  }
+  return { x: baseX + 220, y: baseY + 120 };
+}
+
+document.getElementById("btn-save-char").addEventListener("click", () => {
+  const name = document.getElementById("new-name").value.trim() || "新角色";
+  const role = document.getElementById("new-role").value.trim() || "未设定";
+  const appearDate = document.getElementById("new-appear-date").value || "2023-09-01";
+  const color = document.getElementById("new-color").value || "#2563eb";
+
+  pushHistory();
+
+  if (editingCharId) {
+    const c = characters.find(x => x.id === editingCharId);
+    if (c) {
+      const oldName = c.name;
+      c.name = name; c.role = role; c.appearDate = appearDate; c.color = color;
+      if (oldName !== name) {
+        timelineEvents.forEach(ev => { ev.summary = ev.summary.split("@" + oldName).join("@" + name); });
+      }
+    }
+    charModalMask.classList.remove("show");
+    jumpTimelineToDate(appearDate);
+    syncAll();
+    return;
+  }
+
+  const exp = newExpTa.value.trim() || "暂无经历。";
+  const id = "c_" + Date.now();
+
+  timelineEvents.forEach(ev => {
+    if (exp.includes("@" + ev.title) && !ev.chars.includes(id)) ev.chars.push(id);
+  });
+
+  const chosenRels = [];
+  document.querySelectorAll(".rel-check:checked").forEach(cb => {
+    const tid = cb.dataset.id;
+    const label = document.querySelector(`.rel-label-input[data-id="${tid}"]`).value.trim() || "关联";
+    const rColor = document.querySelector(`.rel-color-input[data-id="${tid}"]`).value || "#2563eb";
+    chosenRels.push({ tid, label, color: rColor });
+  });
+
+  let refX = 480, refY = 340;
+  if (chosenRels.length > 0) {
+    let sx = 0, sy = 0;
+    chosenRels.forEach(r => { const tc = characters.find(x => x.id === r.tid); sx += tc.x; sy += tc.y; });
+    refX = sx / chosenRels.length;
+    refY = sy / chosenRels.length;
+  }
+  const pos = findNonOverlappingPos(refX, refY);
+
+  characters.push({ id, name, role, color, appearDate, x: pos.x, y: pos.y, exp });
+  nodeScaleState[id] = 1;
+  chosenRels.forEach(r => relations.push({ from: id, to: r.tid, appearDate, rules: [{ date: appearDate, label: r.label, type: "custom", color: r.color }] }));
+
+  charModalMask.classList.remove("show");
+  jumpTimelineToDate(appearDate);
+  syncAll();
+  openCharWindow(id);
+});
+
+// 新建 / 编辑事件弹窗
+const eventModalMask = document.getElementById("event-modal-mask");
+const evSummaryTa = document.getElementById("ev-summary");
+const evCharsBox = document.getElementById("ev-chars-box");
+const evAutoHint = document.getElementById("ev-auto-linked-hint");
+let editingEventId = null;
+let manualCheckedCharIds = new Set();
+let editingImpacts = {}; // { charId: 'high' | 'mid' | 'low' }
+
+window.setEditingImpact = function(cid, val) {
+  editingImpacts[cid] = val;
+};
+
+function refreshEventCharCheckboxes() {
+  const text = evSummaryTa.value;
+  const mentionedIds = new Set();
+  characters.forEach(c => { if (text.includes("@" + c.name)) mentionedIds.add(c.id); });
+
+  if (mentionedIds.size > 0) {
+    evAutoHint.innerHTML = `<span>已 @ 关联（请选影响程度）：</span>` +
+      Array.from(mentionedIds).map(id => {
+        const c = characters.find(x => x.id === id);
+        const lv = editingImpacts[id] || "mid";
+        return `
+          <span class="auto-pill">
+            <span>${c.name}</span>
+            <select class="impact-select" onchange="setEditingImpact('${id}', this.value)">
+              <option value="high" ${lv === "high" ? "selected" : ""}>高</option>
+              <option value="mid"  ${lv === "mid"  ? "selected" : ""}>中</option>
+              <option value="low"  ${lv === "low"  ? "selected" : ""}>低</option>
+            </select>
+          </span>
+        `;
+      }).join("");
+  } else {
+    evAutoHint.innerHTML = "";
+  }
+
+  const remaining = characters.filter(c => !mentionedIds.has(c.id));
+  evCharsBox.innerHTML = remaining.length ? remaining.map(c => {
+    const lv = editingImpacts[c.id] || "mid";
+    const checked = manualCheckedCharIds.has(c.id);
+    return `
+      <div style="display:flex;align-items:center;gap:8px;font-size:12px;padding:3px 4px;">
+        <input type="checkbox" class="ev-char-check" value="${c.id}" ${checked ? "checked" : ""} style="width:auto;cursor:pointer;" />
+        <span style="font-weight:500;">${c.name}</span>
+        <span style="color:var(--text-tertiary);font-size:11px;flex:1;">${c.role}</span>
+        <select class="impact-select" onchange="setEditingImpact('${c.id}', this.value)" title="影响程度">
+          <option value="high" ${lv === "high" ? "selected" : ""}>影响：高</option>
+          <option value="mid"  ${lv === "mid"  ? "selected" : ""}>影响：中</option>
+          <option value="low"  ${lv === "low"  ? "selected" : ""}>影响：低</option>
+        </select>
+      </div>
+    `;
+  }).join("") : '<span style="font-size:11.5px;color:var(--text-tertiary)">已全部关联</span>';
+
+  evCharsBox.querySelectorAll(".ev-char-check").forEach(cb => {
+    cb.addEventListener("change", () => {
+      if (cb.checked) manualCheckedCharIds.add(cb.value);
+      else manualCheckedCharIds.delete(cb.value);
+    });
+  });
+}
+
+bindAtSuggest(evSummaryTa, document.getElementById("new-ev-at-box"), "char", refreshEventCharCheckboxes);
+evSummaryTa.addEventListener("input", refreshEventCharCheckboxes);
+
+document.getElementById("btn-add-event").addEventListener("click", () => {
+  editingEventId = null;
+  manualCheckedCharIds.clear();
+  editingImpacts = {};
+  document.getElementById("ev-modal-title").textContent = "新建事件";
+  document.getElementById("ev-title").value = "";
+  document.getElementById("ev-date").value = "2024-03-15";
+  document.getElementById("btn-del-event").style.display = "none";
+  evSummaryTa.value = "";
+  refreshEventCharCheckboxes();
+  eventModalMask.classList.add("show");
+});
+
+window.openEditEventModal = function(evId) {
+  const ev = timelineEvents.find(e => e.id === evId);
+  if (!ev) return;
+  editingEventId = evId;
+  manualCheckedCharIds = new Set(ev.chars);
+  editingImpacts = structuredClone(ev.impacts || {});
+  document.getElementById("ev-modal-title").textContent = "编辑事件";
+  document.getElementById("ev-title").value = ev.title;
+  document.getElementById("ev-date").value = ev.date;
+  document.getElementById("btn-del-event").style.display = "inline-flex";
+  evSummaryTa.value = ev.summary;
+  refreshEventCharCheckboxes();
+  eventModalMask.classList.add("show");
+};
+
+document.getElementById("btn-del-event").addEventListener("click", () => {
+  if (!editingEventId) return;
+  pushHistory();
+  timelineEvents = timelineEvents.filter(e => e.id !== editingEventId);
+  openWindows.forEach(w => { if (w.eventId === editingEventId) w.eventId = null; });
+  eventModalMask.classList.remove("show");
+  syncAll();
+});
+
+document.getElementById("btn-cancel-event").addEventListener("click", () => eventModalMask.classList.remove("show"));
+document.getElementById("btn-save-event").addEventListener("click", () => {
+  const title = document.getElementById("ev-title").value.trim() || "未命名事件";
+  const date = document.getElementById("ev-date").value || "2024-03-15";
+  const summary = evSummaryTa.value.trim() || "暂无内容。";
+
+  const charSet = new Set();
+  characters.forEach(c => {
+    if (summary.includes("@" + c.name)) charSet.add(c.id);
+    else if (manualCheckedCharIds.has(c.id)) charSet.add(c.id);
+  });
+
+  const impacts = {};
+  charSet.forEach(cid => { impacts[cid] = editingImpacts[cid] || "mid"; });
+
+  pushHistory();
+
+  let targetId = editingEventId;
+  if (editingEventId) {
+    const ev = timelineEvents.find(e => e.id === editingEventId);
+    if (ev) {
+      const oldTitle = ev.title;
+      ev.title = title; ev.date = date; ev.summary = summary; ev.chars = Array.from(charSet); ev.impacts = impacts;
+      if (oldTitle !== title) {
+        characters.forEach(c => { c.exp = c.exp.split("@" + oldTitle).join("@" + title); });
+      }
+    }
+  } else {
+    targetId = "e_" + Date.now();
+    timelineEvents.push({ id: targetId, date, title, summary, chars: Array.from(charSet), impacts });
+  }
+
+  eventModalMask.classList.remove("show");
+  jumpTimelineToDate(date);
+  syncAll();
+  if (currentMainPage === "cards") openEventJump("all", targetId);
+});
+
+// 多小说作品切换、新建空白新书、导入导出 JSON
+async function switchProject(pid) {
+  saveData();
+  currentProjectId = pid;
+  saveProjectsIndex();
+  renderProjectSelect();
+  loadData();
+  if (window.desktopAPI) {
+    const pd = await window.desktopAPI.loadProjectData(currentProjectId);
+    if (pd) { characters = pd.characters || []; relations = pd.relations || []; timelineEvents = pd.timelineEvents || []; }
+  } else if (isLanMode) {
+    try {
+      const pdRes = await fetch(`/api/project/${encodeURIComponent(currentProjectId)}`).then(r => r.json());
+      if (pdRes.ok && pdRes.data) { characters = pdRes.data.characters || []; relations = pdRes.data.relations || []; timelineEvents = pdRes.data.timelineEvents || []; }
+    } catch (e) {}
+  }
+  openWindows = [];
+  activeTabId = null;
+  undoStack = []; redoStack = [];
+  tlFilterCharId = "all";
+  sortEvents();
+  currentDate = timelineEvents.length ? timelineEvents[timelineEvents.length - 1].date : "2024-01-01";
+  syncAll();
+}
+
+// 自定义轻量弹窗（替代原生 prompt / confirm / alert，100% 兼容 Electron）
+function showCustomDialog({ title, mode = "alert", defaultVal = "", message = "" }) {
+  return new Promise((resolve) => {
+    const mask = document.getElementById("dialog-modal-mask");
+    const titleEl = document.getElementById("dialog-title");
+    const inputGroup = document.getElementById("dialog-input-group");
+    const inputEl = document.getElementById("dialog-input");
+    const msgEl = document.getElementById("dialog-msg");
+    const cancelBtn = document.getElementById("dialog-cancel");
+    const okBtn = document.getElementById("dialog-ok");
+
+    titleEl.textContent = title;
+    inputGroup.style.display = mode === "prompt" ? "block" : "none";
+    msgEl.style.display = mode === "prompt" ? "none" : "block";
+    cancelBtn.style.display = mode === "alert" ? "none" : "inline-flex";
+    msgEl.textContent = message;
+    inputEl.value = defaultVal;
+
+    const cleanup = (val) => {
+      mask.classList.remove("show");
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      inputEl.onkeydown = null;
+      resolve(val);
+    };
+
+    okBtn.onclick = () => cleanup(mode === "prompt" ? inputEl.value : true);
+    cancelBtn.onclick = () => cleanup(mode === "prompt" ? null : false);
+    inputEl.onkeydown = (e) => {
+      if (e.key === "Enter") cleanup(inputEl.value);
+      else if (e.key === "Escape") cleanup(null);
+    };
+
+    mask.classList.add("show");
+    if (mode === "prompt") setTimeout(() => { inputEl.focus(); inputEl.select(); }, 30);
+  });
+}
+
+document.getElementById("project-select").addEventListener("change", (e) => switchProject(e.target.value));
+document.getElementById("btn-new-project").addEventListener("click", async () => {
+  const name = await showCustomDialog({
+    title: "新建空白小说",
+    mode: "prompt",
+    defaultVal: `新小说 ${projectsIndex.length + 1}`
+  });
+  if (!name || !name.trim()) return;
+  const pid = "p_" + Date.now();
+  projectsIndex.push({ id: pid, name: name.trim() });
+  switchProject(pid);
+});
+
+document.getElementById("btn-rename-project").addEventListener("click", async () => {
+  const proj = projectsIndex.find(p => p.id === currentProjectId);
+  if (!proj) return;
+  const newName = await showCustomDialog({
+    title: "重命名当前作品",
+    mode: "prompt",
+    defaultVal: proj.name
+  });
+  if (!newName || !newName.trim()) return;
+  proj.name = newName.trim();
+  saveProjectsIndex();
+  renderProjectSelect();
+});
+
+document.getElementById("btn-del-project").addEventListener("click", async () => {
+  if (projectsIndex.length <= 1) {
+    await showCustomDialog({ title: "提示", mode: "alert", message: "至少保留一部作品。如需重置，可先新建空白作品后再删。" });
+    return;
+  }
+  const proj = projectsIndex.find(p => p.id === currentProjectId);
+  const ok = await showCustomDialog({
+    title: "删除作品",
+    mode: "confirm",
+    message: `确定要删除作品「${proj ? proj.name : ""}」吗？删除后无法恢复（建议先导出备份）。`
+  });
+  if (!ok) return;
+
+  const delId = currentProjectId;
+  try { localStorage.removeItem(getProjectStorageKey(delId)); } catch (e) {}
+  if (window.desktopAPI) window.desktopAPI.deleteProjectData(delId);
+
+  projectsIndex = projectsIndex.filter(p => p.id !== delId);
+  currentProjectId = projectsIndex[0].id;
+  saveProjectsIndex();
+  renderProjectSelect();
+  loadData();
+  if (window.desktopAPI) {
+    const pd = await window.desktopAPI.loadProjectData(currentProjectId);
+    if (pd) {
+      characters = pd.characters || [];
+      relations = pd.relations || [];
+      timelineEvents = pd.timelineEvents || [];
+    }
+  }
+  openWindows = [];
+  activeTabId = null;
+  undoStack = []; redoStack = [];
+  tlFilterCharId = "all";
+  sortEvents();
+  currentDate = timelineEvents.length ? timelineEvents[timelineEvents.length - 1].date : "2024-01-01";
+  syncAll();
+});
+
+document.getElementById("btn-export-json").addEventListener("click", () => {
+  const proj = projectsIndex.find(p => p.id === currentProjectId);
+  const data = { name: proj ? proj.name : "小说设定", characters, relations, timelineEvents };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${(proj ? proj.name : "小说设定").replace(/[\\/:*?"<>|]/g, "_")}.json`;
+  a.click();
+});
+
+document.getElementById("btn-import-json").addEventListener("click", () => document.getElementById("import-file-input").click());
+document.getElementById("import-file-input").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      if (!Array.isArray(parsed.characters) || !Array.isArray(parsed.timelineEvents)) {
+        await showCustomDialog({ title: "导入失败", mode: "alert", message: "JSON 文件格式不正确。" });
+        return;
+      }
+      const pid = "p_" + Date.now();
+      const name = parsed.name || file.name.replace(/\.json$/i, "");
+      projectsIndex.push({ id: pid, name });
+      saveData();
+      currentProjectId = pid;
+      saveProjectsIndex();
+      renderProjectSelect();
+      characters = parsed.characters;
+      relations = parsed.relations || [];
+      timelineEvents = parsed.timelineEvents;
+      openWindows = []; activeTabId = null; undoStack = []; redoStack = [];
+      sortEvents();
+      currentDate = timelineEvents.length ? timelineEvents[timelineEvents.length - 1].date : "2024-01-01";
+      syncAll();
+    } catch (err) {
+      await showCustomDialog({ title: "导入失败", mode: "alert", message: err.message });
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+});
+
+// 角色关联事件分析弹窗（查看选中人物之间的关联事件）
+const intersectModalMask = document.getElementById("intersect-modal-mask");
+let intersectCharIds = new Set();
+let intersectMode = "all"; // 'all' | 'any'
+
+document.getElementById("btn-intersect-events").addEventListener("click", () => {
+  // 默认带入当前已打开的名片角色
+  const openCharIds = openWindows.filter(w => w.type === "char").map(w => w.charId);
+  intersectCharIds = new Set(openCharIds);
+  renderIntersectModal();
+  intersectModalMask.classList.add("show");
+});
+document.getElementById("btn-close-intersect").addEventListener("click", () => intersectModalMask.classList.remove("show"));
+
+window.toggleIntersectChar = function(cid) {
+  if (intersectCharIds.has(cid)) intersectCharIds.delete(cid);
+  else intersectCharIds.add(cid);
+  renderIntersectModal();
+};
+
+window.setIntersectMode = function(mode) {
+  intersectMode = mode;
+  renderIntersectModal();
+};
+
+function renderIntersectModal() {
+  const chipsEl = document.getElementById("intersect-char-chips");
+  chipsEl.innerHTML = characters.map(c => `
+    <div class="filter-chip ${intersectCharIds.has(c.id) ? "active" : ""}" onclick="toggleIntersectChar('${c.id}')">
+      <span class="rel-dot" style="background:${c.color}"></span>
+      <span>${c.name}</span>
+    </div>
+  `).join("");
+
+  document.getElementById("btn-mode-all").className = intersectMode === "all" ? "btn btn-solid" : "btn btn-subtle";
+  document.getElementById("btn-mode-any").className = intersectMode === "any" ? "btn btn-solid" : "btn btn-subtle";
+
+  const selected = Array.from(intersectCharIds);
+  let matched = [];
+  if (selected.length === 1) {
+    matched = timelineEvents.filter(ev => ev.chars.includes(selected[0]));
+  } else if (selected.length >= 2) {
+    matched = timelineEvents.filter(ev => {
+      const hitCount = selected.filter(cid => ev.chars.includes(cid)).length;
+      return intersectMode === "all" ? hitCount === selected.length : hitCount >= 2;
+    });
+  }
+
+  document.getElementById("intersect-count").textContent = selected.length === 0 ? "请选择至少 1 个人物" : `共 ${matched.length} 个关联事件`;
+
+  const listEl = document.getElementById("intersect-list");
+  listEl.innerHTML = matched.length ? matched.map(ev => `
+    <div class="event-item" onclick="intersectModalMask.classList.remove('show'); locateEvent('${ev.id}')">
+      <div class="event-time">
+        <span>${formatCNDate(ev.date)}</span>
+        <span>${ev.chars.length} 人</span>
+      </div>
+      <div class="event-title">${ev.title}</div>
+      <div class="event-desc">${renderSummaryWithCharLinks(ev.summary)}</div>
+      <div class="involved-grid" style="margin-top:8px;" onclick="event.stopPropagation()">
+        ${ev.chars.map(cid => {
+          const mc = characters.find(x => x.id === cid);
+          if (!mc) return "";
+          const isPicked = intersectCharIds.has(cid);
+          return `
+            <div class="mini-char-card" style="${isPicked ? 'border-color:#18181b;font-weight:600;' : ''}" onclick="intersectModalMask.classList.remove('show'); locateChar('${mc.id}')">
+              <span class="rel-dot" style="background:${mc.color}"></span>
+              <span>${mc.name}</span>
+              ${renderImpactBadge(getImpactLevel(ev, mc.id))}
+            </div>
+          `;
+        }).join("")}
+      </div>
+    </div>
+  `).join("") : `<div style="text-align:center;padding:30px;color:var(--text-tertiary);font-size:12.5px;">${selected.length === 0 ? "请点击上方人物名选择要分析交集的角色" : "这几个人物之间暂无符合条件的关联事件"}</div>`;
+}
+
+// 全局搜索（搜角色定位居中并开卡，搜事件跳转）
+const searchInput = document.getElementById("global-search");
+const searchResults = document.getElementById("search-results");
+searchInput.addEventListener("input", () => {
+  const kw = searchInput.value.trim().toLowerCase();
+  if (!kw) { searchResults.classList.remove("show"); return; }
+  const matchedChars = characters.filter(c => c.name.toLowerCase().includes(kw) || c.role.toLowerCase().includes(kw));
+  const matchedEvents = timelineEvents.filter(e => e.title.toLowerCase().includes(kw) || e.summary.toLowerCase().includes(kw));
+
+  const items = [
+    ...matchedChars.map(c => `<div class="search-item" onclick="locateChar('${c.id}')"><span><span class="rel-dot" style="display:inline-block;background:${c.color};margin-right:6px;"></span>${c.name}</span><span class="search-tag">${c.role}</span></div>`),
+    ...matchedEvents.map(e => `<div class="search-item" onclick="locateEvent('${e.id}')"><span>📅 ${e.title}</span><span class="search-tag">${formatCNDate(e.date)}</span></div>`)
+  ];
+  searchResults.innerHTML = items.length ? items.join("") : '<div class="search-item" style="color:var(--text-tertiary)">无匹配结果</div>';
+  searchResults.classList.add("show");
+});
+searchInput.addEventListener("blur", () => setTimeout(() => searchResults.classList.remove("show"), 180));
+
+window.locateChar = function(charId) {
+  switchMainPage("cards");
+  const c = characters.find(x => x.id === charId);
+  if (c) {
+    pan.x = (window.innerWidth * 0.38) - c.x * pan.scale;
+    pan.y = (window.innerHeight * 0.45) - c.y * pan.scale;
+    applyTransform();
+    openCharWindow(charId);
+  }
+  searchInput.value = "";
+  searchResults.classList.remove("show");
+};
+
+window.locateEvent = function(evId) {
+  if (currentMainPage === "timeline") {
+    tlFilterCharId = "all";
+    renderMainTimelinePage();
+  } else {
+    openEventJump("all", evId);
+  }
+  searchInput.value = "";
+  searchResults.classList.remove("show");
+};
+
+document.getElementById("btn-undo").addEventListener("click", doUndo);
+document.getElementById("btn-redo").addEventListener("click", doRedo);
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    if (e.shiftKey) doRedo();
+    else doUndo();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+    e.preventDefault();
+    doRedo();
+  }
+});
+
+// ================= 启动 =================
+async function bootstrapApp() {
+  if (window.desktopAPI) {
+    // 若为独立时间线窗口，隐藏画布专属按钮
+    if (windowRoleView === "timeline") {
+      document.getElementById("btn-all-events").style.display = "none";
+      document.getElementById("btn-auto-layout").style.display = "none";
+      document.getElementById("btn-reset-view").style.display = "none";
+    }
+    const idxData = await window.desktopAPI.loadProjectsIndex();
+    if (idxData && Array.isArray(idxData.list) && idxData.list.length > 0) {
+      projectsIndex = idxData.list;
+      currentProjectId = idxData.currentId || projectsIndex[0].id;
+      renderProjectSelect();
+    } else {
+      await window.desktopAPI.saveProjectsIndex({ list: projectsIndex, currentId: currentProjectId });
+    }
+
+    const projData = await window.desktopAPI.loadProjectData(currentProjectId);
+    if (projData) {
+      characters = projData.characters || [];
+      relations = projData.relations || [];
+      timelineEvents = projData.timelineEvents || [];
+    } else if (currentProjectId === "proj_default") {
+      await window.desktopAPI.saveProjectData(currentProjectId, { characters, relations, timelineEvents });
+    }
+
+    // 跨窗口实时同步监听
+    window.desktopAPI.onProjectsIndexUpdated(async (data) => {
+      if (!data) return;
+      const changedProj = data.currentId !== currentProjectId;
+      projectsIndex = data.list || projectsIndex;
+      currentProjectId = data.currentId || currentProjectId;
+      renderProjectSelect();
+      if (changedProj) {
+        const pd = await window.desktopAPI.loadProjectData(currentProjectId);
+        if (pd) {
+          characters = pd.characters || [];
+          relations = pd.relations || [];
+          timelineEvents = pd.timelineEvents || [];
+        } else {
+          characters = []; relations = []; timelineEvents = [];
+        }
+        openWindows = []; activeTabId = null; tlFilterCharId = "all";
+        sortEvents();
+        currentDate = timelineEvents.length ? timelineEvents[timelineEvents.length - 1].date : "2024-01-01";
+      }
+      syncAll(false);
+    });
+
+    window.desktopAPI.onProjectDataUpdated(({ projectId, data }) => {
+      if (projectId !== currentProjectId || !data) return;
+      characters = data.characters || [];
+      relations = data.relations || [];
+      timelineEvents = data.timelineEvents || [];
+      syncAll(false);
+    });
+
+    window.desktopAPI.onFocusChar((charId) => {
+      applyPageLayout("cards");
+      locateChar(charId);
+    });
+  } else if (isLanMode) {
+    try {
+      const idxRes = await fetch("/api/projects").then(r => r.json());
+      if (idxRes.ok && idxRes.data && Array.isArray(idxRes.data.list) && idxRes.data.list.length > 0) {
+        projectsIndex = idxRes.data.list;
+        currentProjectId = idxRes.data.currentId || projectsIndex[0].id;
+        renderProjectSelect();
+      }
+      const pdRes = await fetch(`/api/project/${encodeURIComponent(currentProjectId)}`).then(r => r.json());
+      if (pdRes.ok && pdRes.data) {
+        characters = pdRes.data.characters || [];
+        relations = pdRes.data.relations || [];
+        timelineEvents = pdRes.data.timelineEvents || [];
+      }
+    } catch (e) {}
+  }
+
+  sortEvents();
+  currentDate = timelineEvents.length ? timelineEvents[timelineEvents.length - 1].date : "2024-01-01";
+  applyPageLayout(windowRoleView);
+  syncAll(false);
+  requestAnimationFrame(tickAnimation);
+}
+
+bootstrapApp();
+
+if (!window.desktopAPI && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
